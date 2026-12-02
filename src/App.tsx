@@ -14,7 +14,6 @@ import {
   RefundRequestInfo,
   PointReward,
   ServiceItem,
-  HomeServiceScheduleConfig,
 } from './types/index.ts';
 import {
   INITIAL_USERS,
@@ -24,7 +23,6 @@ import {
   POINT_REWARDS,
   SINGLE_CATALOG,
   PACKAGE_CATALOG,
-  DEFAULT_HOME_SERVICE_SCHEDULE,
 } from './data/mockData.ts';
 import {
   applyPointsCompletion,
@@ -32,6 +30,7 @@ import {
   getTodayIso,
   getPaymentMethodDetails,
   buildAdminWaConfirmationMessage,
+  buildCustomerToAdminRefundWaMessage,
   buildAdminApproveRefundWaMessage,
   buildAdminRejectRefundWaMessage,
   STORAGE_KEYS,
@@ -50,14 +49,7 @@ import {
   GRIYA_AYU_ADDRESS,
   GRIYA_AYU_MAPS_URL,
   GRIYA_AYU_DEFAULT_THERAPIST,
-  sendWANotification,
-  sendWhatsAppReceipt,
-  sendCancelBookingWhatsApp,
-  sendBookingStatusWhatsApp,
-  sendRescheduleBookingWhatsApp,
-  checkBookingRescheduleEligibility,
-  normalizeHomeServiceSchedule,
-  getValidMemberCustomers,
+  sendBookingSummaryWhatsApp,
 } from './utils/spaLogic.ts';
 import {
   subscribeToGlobalCloudState,
@@ -76,13 +68,6 @@ import { AuthScreen } from './components/AuthScreen.tsx';
 import { CustomerDashboard } from './components/CustomerDashboard.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { PWAInstallBanner } from './components/PWAInstallBanner.tsx';
-import {
-  triggerWhatsApp,
-  buildBookingReceiptWaMessage,
-  buildCancelBookingWaMessage,
-  buildRefundBookingWaMessage,
-  WaToastEventDetail,
-} from './services/whatsapp.ts';
 
 export default function App() {
   // Language State ('id' | 'en')
@@ -155,14 +140,6 @@ export default function App() {
   const [closedSpecificDates, setClosedSpecificDates] = useState<string[]>(() =>
     safeLoadJson<string[]>(STORAGE_KEYS.CLOSED_DATES, [])
   );
-  const [homeServiceSchedule, setHomeServiceSchedule] = useState<HomeServiceScheduleConfig>(() =>
-    normalizeHomeServiceSchedule(
-      safeLoadJson<HomeServiceScheduleConfig | null>(
-        STORAGE_KEYS.HOME_SERVICE_SCHEDULE,
-        DEFAULT_HOME_SERVICE_SCHEDULE
-      )
-    )
-  );
 
   const [adminProfile, setAdminProfile] = useState<User | null>(() => {
     const loaded = safeLoadJson<User | null>(STORAGE_KEYS.ADMIN_PROFILE, null);
@@ -219,7 +196,6 @@ export default function App() {
     new Set(loadBookingsPersistently(INITIAL_BOOKINGS).map((b) => b.id))
   );
   const deletedBookingIdsRef = useRef<Set<number>>(new Set(loadDeletedBookingIds()));
-  const replacedCustomerPhonesRef = useRef<Set<string>>(new Set());
   const knownCloudBookingIdsRef = useRef<Set<number>>(new Set());
   const knownCloudNotifIdsRef = useRef<Set<number>>(new Set());
   const initialCloudBookingsSyncedRef = useRef<boolean>(false);
@@ -333,22 +309,16 @@ export default function App() {
           const mapByPhone = new Map<string, User>();
           const missingInCloud: User[] = [];
 
-          // Utamakan data dari Cloud (abaikan nomor lama yang baru saja diganti oleh Admin)
+          // Utamakan data dari Cloud
           cloudCustomers.forEach((cu) => {
             const key = normalizePhoneDigits(cu.phone);
-            if (key && !replacedCustomerPhonesRef.current.has(key)) {
-              mapByPhone.set(key, cu);
-            }
+            if (key) mapByPhone.set(key, cu);
           });
 
           // Jika ada data di perangkat lokal yang belum pernah terunggah ke Cloud, migrasikan otomatis
           prevLocal.forEach((lu) => {
             const key = normalizePhoneDigits(lu.phone);
-            if (
-              key &&
-              !mapByPhone.has(key) &&
-              !replacedCustomerPhonesRef.current.has(key)
-            ) {
+            if (key && !mapByPhone.has(key)) {
               mapByPhone.set(key, lu);
               missingInCloud.push(lu);
             }
@@ -360,15 +330,13 @@ export default function App() {
             });
           }
 
-          const merged = getValidMemberCustomers(Array.from(mapByPhone.values()));
+          const merged = Array.from(mapByPhone.values());
           saveCustomersPersistently(merged);
 
           // Perbarui currentUser jika pelanggan sedang login (misal poin bertambah / sandi berubah)
           setCurrentUser((curr) => {
             if (!curr || curr.role === 'admin') return curr;
-            const updatedSelf = merged.find(
-              (m) => normalizePhoneDigits(m.phone) === normalizePhoneDigits(curr.phone)
-            );
+            const updatedSelf = mapByPhone.get(normalizePhoneDigits(curr.phone));
             if (
               updatedSelf &&
               (updatedSelf.points !== curr.points ||
@@ -547,11 +515,6 @@ export default function App() {
             void syncSpaSettingsToCloud({ adminProfile: normalizedAdmin });
           }
         }
-        if (settings.homeServiceSchedule) {
-          const normalizedSchedule = normalizeHomeServiceSchedule(settings.homeServiceSchedule);
-          setHomeServiceSchedule(normalizedSchedule);
-          safeSaveJson(STORAGE_KEYS.HOME_SERVICE_SCHEDULE, normalizedSchedule);
-        }
       },
     });
 
@@ -603,10 +566,6 @@ export default function App() {
   useEffect(() => {
     safeSaveJson(STORAGE_KEYS.CLOSED_DATES, closedSpecificDates);
   }, [closedSpecificDates]);
-
-  useEffect(() => {
-    safeSaveJson(STORAGE_KEYS.HOME_SERVICE_SCHEDULE, homeServiceSchedule);
-  }, [homeServiceSchedule]);
 
   useEffect(() => {
     if (currentUser && activeScreen === 'app') {
@@ -817,78 +776,19 @@ export default function App() {
     }
   };
 
-  const handleUpdateCustomerAccount = (updatedCustomer: User, oldPhone?: string) => {
-    const newNormPhone = normalizePhoneDigits(updatedCustomer.phone);
-    const oldNormPhone = oldPhone ? normalizePhoneDigits(oldPhone) : newNormPhone;
-    const isPhoneChanged = Boolean(oldNormPhone && newNormPhone && oldNormPhone !== newNormPhone);
-
-    if (isPhoneChanged) {
-      replacedCustomerPhonesRef.current.add(oldNormPhone);
-      replacedCustomerPhonesRef.current.delete(newNormPhone);
-    }
-
+  const handleUpdateCustomerAccount = (updatedCustomer: User) => {
     void syncCustomerToCloud(updatedCustomer);
-
     setCustomers((prev) => {
       const idx = prev.findIndex(
-        (u) =>
-          normalizePhoneDigits(u.phone) === oldNormPhone ||
-          normalizePhoneDigits(u.phone) === newNormPhone
+        (u) => normalizePhoneDigits(u.phone) === normalizePhoneDigits(updatedCustomer.phone)
       );
-      const next: User[] =
+      const next =
         idx !== -1
-          ? prev.map((u, i): User =>
-              i === idx
-                ? {
-                    ...u,
-                    ...updatedCustomer,
-                    id: u.id || updatedCustomer.id || oldNormPhone,
-                    phone: newNormPhone || updatedCustomer.phone,
-                    points: updatedCustomer.points ?? u.points,
-                    role: u.role === 'admin' ? 'admin' : u.role || 'customer',
-                    status: u.status || 'active',
-                  }
-                : u
-            )
-          : prev;
-      const filtered = isPhoneChanged
-        ? next.filter(
-            (u, i) =>
-              i === idx || normalizePhoneDigits(u.phone) !== oldNormPhone
-          )
-        : next;
-      const sanitized = getValidMemberCustomers(filtered);
-      saveCustomersPersistently(sanitized);
-      return sanitized;
+          ? prev.map((u, i) => (i === idx ? updatedCustomer : u))
+          : [...prev, updatedCustomer];
+      saveCustomersPersistently(next);
+      return next;
     });
-
-    // Jika nomor WhatsApp pelanggan diganti, perbarui nomor WA pada seluruh riwayat booking & notifikasi pelanggan tersebut
-    // agar riwayat pesanan dan status keanggotaan tidak hilang
-    if (isPhoneChanged) {
-      updateBookingsAndPersist((prev) =>
-        prev.map((b) =>
-          normalizePhoneDigits(b.wa) === oldNormPhone
-            ? { ...b, wa: newNormPhone }
-            : b
-        )
-      );
-
-      setNotifications((prev) => {
-        const next = prev.map((n) => {
-          if (
-            n.targetPhone &&
-            normalizePhoneDigits(n.targetPhone) === oldNormPhone
-          ) {
-            const updatedNotif = { ...n, targetPhone: newNormPhone };
-            void syncNotificationToCloud(updatedNotif);
-            return updatedNotif;
-          }
-          return n;
-        });
-        safeSaveJson(STORAGE_KEYS.NOTIFICATIONS, next);
-        return next;
-      });
-    }
   };
 
   const handleLogout = () => {
@@ -916,16 +816,13 @@ export default function App() {
     itemsSummary: string;
     pointsEarned: number;
     pointsRedeemedCost: number;
-    healthNote?: string;
   }) => {
     if (!currentUser) return;
 
     const methodInfo = getPaymentMethodDetails('qris', currentUser.phone);
     const newOrderId = Date.now();
-    const trxNumber = `#GA-${String(newOrderId).slice(-6)}`;
     const newPendingBooking: BookingOrder = {
       id: newOrderId,
-      transactionNumber: trxNumber,
       customer: currentUser.name,
       wa: currentUser.phone,
       items: draft.itemsSummary,
@@ -943,11 +840,9 @@ export default function App() {
       status: 'Pending_Payment',
       createdAt: nowFormatted(),
       therapist: GRIYA_AYU_DEFAULT_THERAPIST,
-      healthNote: draft.healthNote?.trim() || undefined,
     };
 
     updateBookingsAndPersist((prev) => [newPendingBooking, ...prev]);
-    void triggerWhatsApp(newPendingBooking.wa, buildBookingReceiptWaMessage(newPendingBooking));
     triggerBookingPushNotification(
       newPendingBooking.customer,
       newPendingBooking.items,
@@ -958,49 +853,25 @@ export default function App() {
     setPaymentModalOpen(true);
   };
 
-  const [waStatusBanner, setWaStatusBanner] = useState<WaToastEventDetail | null>(null);
-
-  useEffect(() => {
-    const handleWaToast = (e: Event) => {
-      const customEvt = e as CustomEvent<WaToastEventDetail>;
-      if (customEvt.detail) {
-        setWaStatusBanner(customEvt.detail);
-        window.setTimeout(() => {
-          setWaStatusBanner((prev) => (prev === customEvt.detail ? null : prev));
-        }, 5500);
-      }
-    };
-    window.addEventListener('griya-wa-toast', handleWaToast);
-    return () => window.removeEventListener('griya-wa-toast', handleWaToast);
-  }, []);
-
-  // Otomatis ubah status booking Pending menjadi "Dibatalkan (Waktu Habis / Kedaluwarsa)" apabila batas waktu hitung mundur (00:00) telah berakhir
+  // Otomatis ubah status booking Pending menjadi Gagal apabila batas waktu 20 menit telah berakhir
   useEffect(() => {
     const timer = setInterval(() => {
       const now = Date.now();
       setBookings((prev) => {
         const hasExpiredPending = prev.some(
-          (b) =>
-            (b.paymentStatus === 'Pending' || b.status === 'Pending_Payment') &&
-            b.status !== 'Cancelled' &&
-            b.expiresAt <= now
+          (b) => b.paymentStatus === 'Pending' && b.expiresAt <= now
         );
         if (!hasExpiredPending) return prev;
 
         const next = prev.map((b) => {
-          if (
-            (b.paymentStatus === 'Pending' || b.status === 'Pending_Payment') &&
-            b.status !== 'Cancelled' &&
-            b.expiresAt <= now
-          ) {
-            const expiredOrder: BookingOrder = {
+          if (b.paymentStatus === 'Pending' && b.expiresAt <= now) {
+            const failedOrder: BookingOrder = {
               ...b,
-              paymentStatus: 'Dibatalkan (Waktu Habis / Kedaluwarsa)',
+              paymentStatus: 'Gagal',
               status: 'Cancelled',
             };
-            void syncBookingToCloud(expiredOrder);
-            void sendBookingStatusWhatsApp(expiredOrder, 'gagal');
-            return expiredOrder;
+            void syncBookingToCloud(failedOrder);
+            return failedOrder;
           }
           return b;
         });
@@ -1026,7 +897,6 @@ export default function App() {
     paymentChannel?: string;
     existingOrderId?: number | null;
     silentReceipt?: boolean;
-    healthNote?: string;
   }): BookingOrder | null => {
     if (!currentUser) return null;
 
@@ -1041,17 +911,13 @@ export default function App() {
       existingOrder &&
       (existingOrder.paymentStatus === 'Gagal' || now >= existingOrder.expiresAt)
     ) {
-      const expiredOrder: BookingOrder = {
-        ...existingOrder,
-        paymentStatus: 'Gagal',
-        status: 'Cancelled',
-      };
       updateBookingsAndPersist((prev) =>
-        prev.map((b) => (b.id === existingOrder.id ? expiredOrder : b))
+        prev.map((b) =>
+          b.id === existingOrder.id
+            ? { ...b, paymentStatus: 'Gagal', status: 'Cancelled' }
+            : b
+        )
       );
-      void sendBookingStatusWhatsApp(expiredOrder, 'gagal', {
-        adminPhone: adminProfile?.phone,
-      });
       showToast(
         'Waktu Pembayaran Habis (Gagal) ⏳',
         'Batas waktu pembayaran 20 menit untuk booking ini telah berakhir sehingga pembayaran tidak dapat diproses lagi. Silakan buat booking baru.'
@@ -1060,22 +926,15 @@ export default function App() {
     }
 
     const methodInfo = getPaymentMethodDetails(draft.payMethodType, currentUser.phone);
-    const hasExistingPendingRef = Boolean(draft.existingOrderId) || Boolean(existingOrder);
     const isUpdatingExistingPending =
-      hasExistingPendingRef &&
-      (!existingOrder ||
-        (existingOrder.paymentStatus === 'Pending' && now < existingOrder.expiresAt));
+      Boolean(existingOrder) &&
+      existingOrder!.paymentStatus === 'Pending' &&
+      now < existingOrder!.expiresAt;
 
-    const targetOrderId =
-      isUpdatingExistingPending && (existingOrder?.id || draft.existingOrderId)
-        ? Number(existingOrder?.id || draft.existingOrderId)
-        : now;
-    const targetTransactionNumber =
-      existingOrder?.transactionNumber || `#GA-${String(targetOrderId).slice(-6)}`;
-    const targetExpiresAt =
-      isUpdatingExistingPending && existingOrder
-        ? existingOrder.expiresAt
-        : now + 20 * 60 * 1000;
+    const targetOrderId = isUpdatingExistingPending ? existingOrder!.id : now;
+    const targetExpiresAt = isUpdatingExistingPending
+      ? existingOrder!.expiresAt
+      : now + 20 * 60 * 1000;
     const isCash = draft.payMethodType === 'cash';
 
     if (draft.markAsPaid && draft.pointsRedeemedCost > 0) {
@@ -1112,7 +971,6 @@ export default function App() {
 
     const newBooking: BookingOrder = {
       id: targetOrderId,
-      transactionNumber: targetTransactionNumber,
       customer: currentUser.name,
       wa: currentUser.phone,
       items: draft.itemsSummary,
@@ -1128,8 +986,7 @@ export default function App() {
       paymentStatus: resolvedPaymentStatus,
       expiresAt: targetExpiresAt,
       status: draft.markAsPaid ? 'Paid' : 'Pending_Payment',
-      createdAt:
-        isUpdatingExistingPending && existingOrder ? existingOrder.createdAt : nowFormatted(),
+      createdAt: isUpdatingExistingPending ? existingOrder!.createdAt : nowFormatted(),
       therapist: existingOrder?.therapist || GRIYA_AYU_DEFAULT_THERAPIST,
       verifiedDateIso: !draft.markAsPaid
         ? undefined
@@ -1138,7 +995,6 @@ export default function App() {
         : getTodayIso(),
       paymentProofImage: draft.paymentProofImage || existingOrder?.paymentProofImage,
       paymentChannel: resolvedChannel,
-      healthNote: draft.healthNote?.trim() || existingOrder?.healthNote,
     };
 
     updateBookingsAndPersist((prev) => {
@@ -1149,11 +1005,10 @@ export default function App() {
       return [newBooking, ...prev];
     });
 
-    if (!draft.silentReceipt) {
-      void triggerWhatsApp(newBooking.wa, buildBookingReceiptWaMessage(newBooking));
-    }
-
     if (draft.markAsPaid) {
+      // Kirim notifikasi ringkasan booking otomatis ke WhatsApp pelanggan via VPS Gateway (/api/send-otp)
+      void sendBookingSummaryWhatsApp(newBooking);
+
       const waConfirm = buildAdminWaConfirmationMessage(newBooking);
       const adminNotif: AppNotification = {
         id: Date.now() + 1,
@@ -1271,9 +1126,8 @@ export default function App() {
     }
   };
 
-  // Jika Pembayaran Gagal / Waktu Habis
+  // Jika Pembayaran Gagal
   const handlePaymentFailed = (orderId: number, methodType: PaymentMethodType) => {
-    const targetOrder = bookings.find((b) => b.id === orderId);
     updateBookingsAndPersist((prev) =>
       prev.map((b) => {
         if (b.id !== orderId) return b;
@@ -1288,13 +1142,6 @@ export default function App() {
         };
       })
     );
-    if (targetOrder) {
-      void sendBookingStatusWhatsApp(
-        { ...targetOrder, paymentStatus: 'Gagal', status: 'Cancelled' },
-        'gagal',
-        { adminPhone: adminProfile?.phone }
-      );
-    }
   };
 
   // Jika Pembayaran / Konfirmasi Booking Selesai (via Modal Pembayaran atau di dalam Struk Pending dari Bar Riwayat)
@@ -1302,8 +1149,7 @@ export default function App() {
     orderId: number,
     methodType: PaymentMethodType,
     paymentProofImage?: string,
-    paymentChannel?: string,
-    healthNote?: string
+    paymentChannel?: string
   ) => {
     const targetOrder = bookings.find((b) => b.id === orderId);
     if (!targetOrder) return;
@@ -1359,8 +1205,6 @@ export default function App() {
 
     const updatedOrder: BookingOrder = {
       ...targetOrder,
-      transactionNumber:
-        targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`,
       payMethodType: methodType,
       payMethod: resolvedMethodLabel,
       vaNumber: details.vaNumber,
@@ -1370,12 +1214,12 @@ export default function App() {
       verifiedDateIso: isCash ? targetOrder.verifiedDateIso : getTodayIso(),
       paymentProofImage: paymentProofImage || targetOrder.paymentProofImage,
       paymentChannel: resolvedChannel,
-      healthNote: healthNote?.trim() || targetOrder.healthNote,
     };
 
     updateBookingsAndPersist((prev) => prev.map((b) => (b.id === orderId ? updatedOrder : b)));
 
-    void triggerWhatsApp(updatedOrder.wa, buildBookingReceiptWaMessage(updatedOrder));
+    // Kirim notifikasi ringkasan booking otomatis ke WhatsApp pelanggan via VPS Gateway (/api/send-otp)
+    void sendBookingSummaryWhatsApp(updatedOrder);
 
     // Buat Notifikasi Otomatis untuk Admin beserta Kata-Kata Konfirmasi WA Pelanggan
     const waConfirm = buildAdminWaConfirmationMessage(updatedOrder);
@@ -1438,91 +1282,7 @@ export default function App() {
     showToast('Berhasil Disalin', `${label} telah disalin ke papan klip.`);
   };
 
-  // Reschedule oleh Pelanggan atau Admin (maksimal 4 jam sebelum jadwal awal untuk pelanggan)
-  const handleRescheduleBooking = (
-    orderId: number,
-    newDateIso: string,
-    newDatePretty: string,
-    newTimeSlot: string,
-    byAdmin?: boolean
-  ) => {
-    const targetOrder = bookings.find((b) => b.id === orderId);
-    if (!targetOrder) return;
-
-    if (!byAdmin) {
-      const eligibility = checkBookingRescheduleEligibility(
-        targetOrder.date,
-        targetOrder.time
-      );
-      if (!eligibility.canReschedule) {
-        showToast(
-          'Batas Waktu Reschedule Terlewat ⏳',
-          eligibility.remainingLabel ||
-            'Reschedule mandiri hanya dapat dilakukan maksimal 4 jam sebelum jadwal awal.'
-        );
-        return;
-      }
-    }
-
-    const trxNumber =
-      targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
-    const oldBookingData = {
-      date: targetOrder.datePretty || targetOrder.date,
-      datePretty: targetOrder.datePretty,
-      time: targetOrder.time,
-    };
-    const oldScheduleLabel = `${targetOrder.datePretty} • Jam ${targetOrder.time} WIB`;
-    const updatedOrder: BookingOrder = {
-      ...targetOrder,
-      transactionNumber: trxNumber,
-      previousSchedule: oldScheduleLabel,
-      date: newDateIso,
-      datePretty: newDatePretty,
-      time: newTimeSlot,
-      rescheduledAt: nowFormatted(),
-    };
-
-    updateBookingsAndPersist((prev) =>
-      prev.map((b) => (b.id === orderId ? updatedOrder : b))
-    );
-
-    // Kirim notifikasi WhatsApp pembaruan jadwal ke pelanggan & Admin via WhatsApp Gateway (/api/reschedule-booking)
-    void sendRescheduleBookingWhatsApp(updatedOrder, oldBookingData, adminProfile?.phone);
-
-    const adminNotif: AppNotification = {
-      id: Date.now() + 1,
-      target: 'admin',
-      type: 'booking_rescheduled',
-      title: `📅 Reschedule Jadwal — ${updatedOrder.customer} (${trxNumber})`,
-      message: `${byAdmin ? 'Admin' : `Pelanggan ${updatedOrder.customer} (${updatedOrder.wa})`} mengubah jadwal reservasi ${trxNumber} dari [${oldScheduleLabel}] menjadi [${updatedOrder.datePretty} • Jam ${updatedOrder.time} WIB]. Slot lama otomatis dibuka kembali.`,
-      createdAt: nowFormatted(),
-      read: false,
-      orderId: updatedOrder.id,
-      customerName: updatedOrder.customer,
-      customerWa: updatedOrder.wa,
-    };
-
-    const customerNotif: AppNotification = {
-      id: Date.now() + 2,
-      target: 'customer',
-      targetPhone: updatedOrder.wa,
-      type: 'booking_rescheduled',
-      title: `📅 Jadwal Reservasi ${trxNumber} Berhasil Diubah`,
-      message: `Jadwal reservasi Anda (${trxNumber}) untuk layanan "${updatedOrder.items}" telah diubah ke ${updatedOrder.datePretty} • Jam ${updatedOrder.time} WIB. Notifikasi konfirmasi juga telah dikirim ke WhatsApp Anda.`,
-      createdAt: nowFormatted(),
-      read: false,
-      orderId: updatedOrder.id,
-    };
-
-    addNotificationsAndSync([adminNotif, customerNotif]);
-    triggerCelebration(`Jadwal Baru ${updatedOrder.time} WIB!`);
-    showToast(
-      'Jadwal berhasil diperbarui & notifikasi WhatsApp terkirim!',
-      `Reservasi ${trxNumber} berhasil dipindahkan dari ${oldScheduleLabel} ke ${updatedOrder.datePretty} • Jam ${updatedOrder.time} WIB.`
-    );
-  };
-
-  // Admin Actions: Konfirmasi Pembayaran / Tandai Lunas -> Simpan Lunas & Kirim Struk Resmi via WhatsApp Gateway
+  // Admin Actions: ACC / Verifikasi Pesanan -> Ubah status menjadi Lunas & Terkonfirmasi
   const handleVerifyPayment = (orderId: number) => {
     const targetOrder = bookings.find((b) => b.id === orderId);
     const todayIso = getTodayIso();
@@ -1540,35 +1300,18 @@ export default function App() {
     );
 
     if (targetOrder) {
-      const trxNumber =
-        targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
-      const verifiedOrder: BookingOrder = {
-        ...targetOrder,
-        transactionNumber: trxNumber,
-        status: 'Verified',
-        paymentStatus: 'Lunas',
-        verifiedDateIso: targetOrder.verifiedDateIso || todayIso,
-      };
-
       const confirmNotif: AppNotification = {
         id: Date.now(),
         target: 'customer',
         targetPhone: targetOrder.wa,
         type: 'admin_confirmed',
         title: `✅ Pesanan Terkonfirmasi & Lunas — Jam ${targetOrder.time} WIB`,
-        message: `Halo Kak ${targetOrder.customer}, pesanan Anda (${trxNumber}) di GRIYA AYU SPORT MASSAGE & SPA untuk tanggal ${targetOrder.datePretty} jam ${targetOrder.time} WIB sudah kami KONFIRMASI (Status: LUNAS). Jadwal Anda sudah terkunci. Kami tunggu kedatangannya di Griya Ayu (${GRIYA_AYU_ADDRESS}) maksimal 10 menit sebelum jadwal ya. Terima kasih!`,
+        message: `Halo Kak ${targetOrder.customer}, pesanan Anda di GRIYA AYU SPORT MASSAGE & SPA untuk tanggal ${targetOrder.datePretty} jam ${targetOrder.time} WIB sudah kami KONFIRMASI (Status: LUNAS). Jadwal Anda sudah terkunci. Kami tunggu kedatangannya di Griya Ayu (${GRIYA_AYU_ADDRESS}) maksimal 10 menit sebelum jadwal ya. Terima kasih!`,
         createdAt: nowFormatted(),
         read: false,
         orderId: targetOrder.id,
       };
       addNotificationsAndSync([confirmNotif]);
-
-      showToast(
-        'Pembayaran lunas & Struk berhasil dikirim ke WhatsApp pelanggan!',
-        `Transaksi ${trxNumber} atas nama ${targetOrder.customer} telah ditandai LUNAS dan Struk Pembayaran Resmi otomatis dikirimkan ke WhatsApp pelanggan.`
-      );
-
-      void triggerWhatsApp(verifiedOrder.wa, buildBookingReceiptWaMessage(verifiedOrder));
     }
 
     triggerCelebration('Pesanan Lunas & ACC ✓');
@@ -1638,61 +1381,11 @@ export default function App() {
     );
   };
 
-  // Pembatalan Instan (1-Klik) untuk Pesanan Berstatus "Pending Pembayaran" (Belum Bayar -> Tanpa Form Rekening/Bukti Transfer)
-  const handleCancelPendingBooking = (orderId: number) => {
-    const targetOrder = bookings.find((b) => b.id === orderId);
-    if (!targetOrder) return;
-
-    const trxNumber =
-      targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
-    const cancelledPendingOrder: BookingOrder = {
-      ...targetOrder,
-      transactionNumber: trxNumber,
-      paymentStatus: 'Dibatalkan',
-      status: 'Cancelled',
-      expiresAt: Date.now(),
-      ptsEarned: 0,
-      refundRejectedReason: undefined,
-    };
-
-    updateBookingsAndPersist((prev) =>
-      prev.map((b) => (b.id === orderId ? cancelledPendingOrder : b))
-    );
-
-    if (activePaymentOrderId === orderId) {
-      setPaymentModalOpen(false);
-      setActivePaymentOrderId(null);
-    }
-
-    // Kirim notifikasi BATAL otomatis ke WhatsApp pelanggan via triggerWhatsApp
-    void triggerWhatsApp(cancelledPendingOrder.wa, buildCancelBookingWaMessage(cancelledPendingOrder));
-
-    const customerNotif: AppNotification = {
-      id: Date.now() + 1,
-      target: 'customer',
-      targetPhone: cancelledPendingOrder.wa,
-      type: 'refund_approved',
-      title: `🔓 Pesanan Pending Dibatalkan — Jam ${cancelledPendingOrder.time} WIB Dilepaskan`,
-      message: `Pesanan ${trxNumber} (${cancelledPendingOrder.datePretty} • Jam ${cancelledPendingOrder.time} WIB) telah berhasil dibatalkan dan slot jadwal kembali tersedia.`,
-      createdAt: nowFormatted(),
-      read: false,
-      orderId: cancelledPendingOrder.id,
-    };
-
-    addNotificationsAndSync([customerNotif]);
-    showToast(
-      'Reservasi dibatalkan & konfirmasi terkirim ke WhatsApp.',
-      `Pesanan ${trxNumber} (${cancelledPendingOrder.datePretty} • Jam ${cancelledPendingOrder.time} WIB) telah dibatalkan dan slot jadwal telah dilepaskan kembali.`
-    );
-  };
-
   // Pelanggan Membatalkan Booking / Mengajukan Refund (Minimal 1 Jam Sebelum Jadwal -> Jadwal Langsung Kembali Tidak Terkunci)
   const handleRequestRefund = (orderId: number, refundInfo: RefundRequestInfo) => {
     const targetOrder = bookings.find((b) => b.id === orderId);
     if (!targetOrder) return;
 
-    const trxNumber =
-      targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
     const isCash =
       targetOrder.payMethodType === 'cash' ||
       refundInfo.isCashCancellation ||
@@ -1730,7 +1423,6 @@ export default function App() {
 
       const cancelledCashOrder: BookingOrder = {
         ...targetOrder,
-        transactionNumber: trxNumber,
         paymentStatus: 'Refund Selesai / Dibatalkan',
         status: 'Cancelled',
         ptsEarned: 0,
@@ -1746,15 +1438,12 @@ export default function App() {
         prev.map((b) => (b.id === orderId ? cancelledCashOrder : b))
       );
 
-      // Kirim notifikasi pembatalan otomatis ke WhatsApp pelanggan via triggerWhatsApp
-      void triggerWhatsApp(cancelledCashOrder.wa, buildCancelBookingWaMessage(cancelledCashOrder));
-
       const adminNotif: AppNotification = {
         id: Date.now() + 1,
         target: 'admin',
         type: 'refund_requested',
         title: `🔓 Booking Cash Dibatalkan — ${cancelledCashOrder.customer} (Jam ${cancelledCashOrder.time} WIB Terbuka)`,
-        message: `Pelanggan ${cancelledCashOrder.customer} (${cancelledCashOrder.wa}) membatalkan jadwal Cash ${trxNumber} (${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB). Alasan: "${refundInfo.reason}". Slot jam ${cancelledCashOrder.time} WIB kini kembali tidak terkunci.`,
+        message: `Pelanggan ${cancelledCashOrder.customer} (${cancelledCashOrder.wa}) membatalkan jadwal Cash ${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB. Alasan: "${refundInfo.reason}". Slot jam ${cancelledCashOrder.time} WIB kini kembali tidak terkunci.`,
         createdAt: nowFormatted(),
         read: false,
         orderId: cancelledCashOrder.id,
@@ -1768,7 +1457,7 @@ export default function App() {
         targetPhone: cancelledCashOrder.wa,
         type: 'refund_approved',
         title: `✅ Booking Dibatalkan — Jam ${cancelledCashOrder.time} WIB Kembali Terbuka`,
-        message: `Pesanan Anda (${trxNumber}) untuk jadwal ${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB telah berhasil dibatalkan dan slot jadwal kembali tidak terkunci.`,
+        message: `Pesanan Anda untuk jadwal ${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB telah berhasil dibatalkan dan slot jadwal kembali tidak terkunci.`,
         createdAt: nowFormatted(),
         read: false,
         orderId: cancelledCashOrder.id,
@@ -1777,8 +1466,8 @@ export default function App() {
       addNotificationsAndSync([adminNotif, customerNotif]);
       triggerCelebration(`Jam ${cancelledCashOrder.time} Terbuka!`);
       showToast(
-        'Reservasi dibatalkan & konfirmasi terkirim ke WhatsApp.',
-        `Jadwal ${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB (${trxNumber}) telah dibatalkan dan slot jam kembali tidak terkunci.`
+        'Booking Berhasil Dibatalkan! 🔓',
+        `Jadwal ${cancelledCashOrder.datePretty} • Jam ${cancelledCashOrder.time} WIB telah dibatalkan dan slot jam kembali tidak terkunci.`
       );
       return;
     }
@@ -1787,7 +1476,6 @@ export default function App() {
     // Batalkan jadwal (slot jam langsung kembali tidak terkunci) & kirim pengajuan refund ke Admin
     const updatedOrder: BookingOrder = {
       ...targetOrder,
-      transactionNumber: trxNumber,
       paymentStatus: 'Menunggu Cek Refund Admin',
       status: 'Refund_Requested',
       refundRequest: refundInfo,
@@ -1796,15 +1484,16 @@ export default function App() {
 
     updateBookingsAndPersist((prev) => prev.map((b) => (b.id === orderId ? updatedOrder : b)));
 
-    // Kirim notifikasi refund otomatis ke WhatsApp pelanggan via triggerWhatsApp
-    void triggerWhatsApp(updatedOrder.wa, buildRefundBookingWaMessage(updatedOrder));
+    const waToAdminUrl = buildCustomerToAdminRefundWaMessage(updatedOrder);
 
     const adminNotif: AppNotification = {
       id: Date.now() + 1,
       target: 'admin',
       type: 'refund_requested',
       title: `⚠️ Pengajuan Refund Masuk — ${updatedOrder.customer} (${updatedOrder.time} WIB • Slot Terbuka)`,
-      message: `Pelanggan ${updatedOrder.customer} (${updatedOrder.wa}) membatalkan booking ${trxNumber} & mengajukan refund sebesar ${formatRupiah(updatedOrder.total)} ke rekening ${
+      message: `Pelanggan ${updatedOrder.customer} (${updatedOrder.wa}) membatalkan booking #GA-${String(
+        updatedOrder.id
+      ).slice(-6)} & mengajukan refund sebesar ${formatRupiah(updatedOrder.total)} ke rekening ${
         refundInfo.bankName
       } ${refundInfo.accountNumber} (a.n. ${refundInfo.accountHolder}). Slot jam ${
         updatedOrder.time
@@ -1822,7 +1511,7 @@ export default function App() {
       targetPhone: updatedOrder.wa,
       type: 'refund_requested',
       title: `⏳ Booking Dibatalkan & Menunggu Refund Admin — Jam ${updatedOrder.time} WIB`,
-      message: `Pembatalan booking (${trxNumber}) & pengajuan refund sebesar ${formatRupiah(
+      message: `Pembatalan booking & pengajuan refund sebesar ${formatRupiah(
         updatedOrder.total
       )} ke ${refundInfo.bankName} (${refundInfo.accountNumber}) telah dikirim ke Admin. Jadwal jam ${
         updatedOrder.time
@@ -1835,89 +1524,9 @@ export default function App() {
     addNotificationsAndSync([adminNotif, customerNotif]);
     triggerCelebration(`Slot ${updatedOrder.time} Terbuka!`);
     showToast(
-      'Reservasi dibatalkan & konfirmasi terkirim ke WhatsApp.',
-      `Jadwal jam ${updatedOrder.time} WIB (${trxNumber}) kini kembali tidak terkunci dan pengajuan refund ke rekening ${refundInfo.bankName} (${refundInfo.accountNumber}) telah masuk ke Dashboard Admin.`
-    );
-  };
-
-  // Admin Membatalkan Booking Secara Langsung dari Dashboard Admin -> Panggil /api/cancel-booking
-  const handleAdminCancelBooking = (orderId: number, cancelReason?: string) => {
-    const targetOrder = bookings.find((b) => b.id === orderId);
-    if (!targetOrder) return;
-
-    const trxNumber =
-      targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
-    const reasonText = cancelReason?.trim() || 'Dibatalkan oleh pelanggan/admin';
-
-    // Sesuaikan poin jika ada penukaran poin sebelumnya
-    const wasAlreadyCancelled =
-      targetOrder.status === 'Cancelled' ||
-      targetOrder.status === 'Refund_Completed' ||
-      targetOrder.paymentStatus === 'Refund Selesai / Dibatalkan';
-    const ptsToDeduct = targetOrder.status === 'Completed' ? targetOrder.ptsEarned || 0 : 0;
-    const ptsToRestore = !wasAlreadyCancelled ? targetOrder.ptsRedeemedCost || 0 : 0;
-    const netPointDelta = ptsToRestore - ptsToDeduct;
-
-    if (netPointDelta !== 0) {
-      if (
-        currentUser &&
-        normalizePhoneDigits(currentUser.phone) === normalizePhoneDigits(targetOrder.wa)
-      ) {
-        setCurrentUser((prev) => {
-          if (!prev) return prev;
-          const updated = { ...prev, points: Math.max(0, prev.points + netPointDelta) };
-          saveActiveSession(updated, isAdmin);
-          void syncCustomerToCloud(updated);
-          return updated;
-        });
-      }
-
-      setCustomers((prev) => {
-        const next = prev.map((u) => {
-          if (normalizePhoneDigits(u.phone) === normalizePhoneDigits(targetOrder.wa)) {
-            const updatedCustomer = { ...u, points: Math.max(0, u.points + netPointDelta) };
-            void syncCustomerToCloud(updatedCustomer);
-            return updatedCustomer;
-          }
-          return u;
-        });
-        saveCustomersPersistently(next);
-        return next;
-      });
-    }
-
-    const cancelledOrder: BookingOrder = {
-      ...targetOrder,
-      transactionNumber: trxNumber,
-      paymentStatus: 'Dibatalkan',
-      status: 'Cancelled',
-      ptsEarned: 0,
-      refundRejectedReason: reasonText,
-    };
-
-    updateBookingsAndPersist((prev) =>
-      prev.map((b) => (b.id === orderId ? cancelledOrder : b))
-    );
-
-    void triggerWhatsApp(cancelledOrder.wa, buildCancelBookingWaMessage(cancelledOrder));
-
-    const customerNotif: AppNotification = {
-      id: Date.now() + 1,
-      target: 'customer',
-      targetPhone: cancelledOrder.wa,
-      type: 'refund_approved',
-      title: `🔓 Reservasi ${trxNumber} Dibatalkan`,
-      message: `Reservasi Anda (${trxNumber}) untuk jadwal ${cancelledOrder.datePretty} • Jam ${cancelledOrder.time} WIB telah dibatalkan (${reasonText}). Slot jadwal kini kembali tersedia.`,
-      createdAt: nowFormatted(),
-      read: false,
-      orderId: cancelledOrder.id,
-    };
-
-    addNotificationsAndSync([customerNotif]);
-    triggerCelebration(`Jam ${cancelledOrder.time} Terbuka!`);
-    showToast(
-      'Reservasi dibatalkan & konfirmasi terkirim ke WhatsApp.',
-      `Pesanan ${trxNumber} atas nama ${cancelledOrder.customer} (${cancelledOrder.datePretty} • Jam ${cancelledOrder.time} WIB) telah dibatalkan dan konfirmasi telah dikirim ke WhatsApp pelanggan.`
+      'Booking Dibatalkan & Pengajuan Refund Terkirim! ⏳',
+      `Jadwal jam ${updatedOrder.time} WIB kini kembali tidak terkunci dan pengajuan refund ke rekening ${refundInfo.bankName} (${refundInfo.accountNumber}) telah masuk ke Dashboard Admin. Klik tombol WhatsApp di bawah untuk mengirim pesan refund ke Admin.`,
+      waToAdminUrl
     );
   };
 
@@ -1925,9 +1534,6 @@ export default function App() {
   const handleApproveRefund = (orderId: number) => {
     const targetOrder = bookings.find((b) => b.id === orderId);
     if (!targetOrder) return;
-
-    const trxNumber =
-      targetOrder.transactionNumber || `#GA-${String(targetOrder.id).slice(-6)}`;
 
     // Jika poin dari transaksi sudah pernah masuk atau ada penyesuaian poin transaksi, kurangi/batalkan poin tersebut
     const wasCompleted = targetOrder.status === 'Completed';
@@ -1965,7 +1571,6 @@ export default function App() {
 
     const updatedOrder: BookingOrder = {
       ...targetOrder,
-      transactionNumber: trxNumber,
       paymentStatus: 'Refund Selesai / Dibatalkan',
       status: 'Refund_Completed',
       ptsEarned: 0,
@@ -1975,9 +1580,6 @@ export default function App() {
     };
 
     updateBookingsAndPersist((prev) => prev.map((b) => (b.id === orderId ? updatedOrder : b)));
-
-    // Kirim notifikasi refund otomatis ke WhatsApp pelanggan via triggerWhatsApp
-    void triggerWhatsApp(updatedOrder.wa, buildRefundBookingWaMessage(updatedOrder));
 
     const waMsg = buildAdminApproveRefundWaMessage(updatedOrder);
     const customerNotif: AppNotification = {
@@ -2087,12 +1689,6 @@ export default function App() {
         });
         saveCustomersPersistently(next);
         return next;
-      });
-    }
-
-    if (!wasAlreadyCancelledOrRefunded) {
-      void sendBookingStatusWhatsApp(targetOrder, 'batal', {
-        adminPhone: adminProfile?.phone,
       });
     }
 
@@ -2259,14 +1855,6 @@ export default function App() {
     });
   };
 
-  // Kelola Jadwal Operasional Home Service oleh Admin (Real-time sync ke Firestore & localStorage)
-  const handleUpdateHomeServiceSchedule = (nextSchedule: HomeServiceScheduleConfig) => {
-    const normalized = normalizeHomeServiceSchedule(nextSchedule);
-    setHomeServiceSchedule(normalized);
-    safeSaveJson(STORAGE_KEYS.HOME_SERVICE_SCHEDULE, normalized);
-    void syncSpaSettingsToCloud({ homeServiceSchedule: normalized });
-  };
-
   // Penukaran Poin Langsung oleh Pelanggan di Halaman Poin
   const handleRedeemPointReward = (reward: PointReward) => {
     if (!currentUser) return;
@@ -2369,12 +1957,47 @@ export default function App() {
           confettiActive={celebration.confettiActive}
         />
 
-        {/* BANNER ATAS RINGKAS (GABUNGAN INSTALASI PWA & NOTIFIKASI HP - 1 BARIS ROTASI/PRIORITAS) */}
-        <PWAInstallBanner
-          showNotifPrompt={notifPermission !== 'granted' && showNotifPrompt}
-          onEnableNotifications={handleRequestNotificationPermission}
-          onDismissNotifPrompt={() => setShowNotifPrompt(false)}
-        />
+        {/* BANNER INSTALASI PWA KE LAYAR UTAMA HP */}
+        <PWAInstallBanner />
+
+        {/* DIALOG / BANNER HALUS IZIN NOTIFIKASI SISTEM HP (RINGKAS) */}
+        {notifPermission !== 'granted' && showNotifPrompt && (
+          <div className="mx-3 mt-1.5 mb-0.5 rounded-xl bg-gradient-to-r from-[#0B261C] via-[#113829] to-[#0B261C] border border-[#D4AF37]/50 px-2.5 py-2 shadow-sm text-white relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="w-7 h-7 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center shrink-0 text-[#D4AF37]">
+                  <i className="fa-solid fa-bell text-xs animate-bounce"></i>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-black text-[#D4AF37] truncate leading-tight">
+                    Notifikasi Booking HP
+                  </p>
+                  <p className="text-[10px] text-stone-200 truncate leading-tight">
+                    Aktifkan pemberitahuan booking baru di layar HP
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleRequestNotificationPermission}
+                  className="tactile-btn py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-[#D4AF37] to-[#b89323] text-[#0B261C] font-black text-[11px] shadow-xs whitespace-nowrap"
+                >
+                  Aktifkan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNotifPrompt(false)}
+                  aria-label="Tutup dialog notifikasi"
+                  className="text-stone-300 hover:text-white text-xs px-1.5 py-1 rounded-lg"
+                >
+                  <i className="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* =============================================================== */}
         {/* TAMPILAN AWAL: LOGIN & DAFTAR AKUN                              */}
@@ -2385,7 +2008,6 @@ export default function App() {
             adminProfile={adminProfile}
             onLoginSuccess={handleLoginSuccess}
             onRegisterSuccess={handleRegisterSuccess}
-            onUpdateCustomerAccount={handleUpdateCustomerAccount}
             onShowToast={showToast}
           />
         )}
@@ -2404,15 +2026,12 @@ export default function App() {
             packageServices={packageServices}
             closedWeekdays={closedWeekdays}
             closedSpecificDates={closedSpecificDates}
-            homeServiceSchedule={homeServiceSchedule}
             language={language}
             onChangeLanguage={setLanguage}
             onUpdateUser={handleUpdateUser}
             onOpenPaymentModal={handleOpenPaymentModal}
             onConfirmWizardBooking={handleConfirmWizardBooking}
-            onCancelPendingBooking={handleCancelPendingBooking}
             onRequestRefund={handleRequestRefund}
-            onRescheduleBooking={handleRescheduleBooking}
             onRedeemPointReward={handleRedeemPointReward}
             onCopyText={handleCopyText}
             onViewReceipt={(order) => setReceiptOrderId(order.id)}
@@ -2437,8 +2056,6 @@ export default function App() {
             packageServices={packageServices}
             closedWeekdays={closedWeekdays}
             closedSpecificDates={closedSpecificDates}
-            homeServiceSchedule={homeServiceSchedule}
-            onUpdateHomeServiceSchedule={handleUpdateHomeServiceSchedule}
             language={language}
             onChangeLanguage={setLanguage}
             onUpdateUser={handleUpdateUser}
@@ -2470,16 +2087,18 @@ export default function App() {
             onRejectFakePayment={(orderId, reason) => {
               const target = bookings.find((b) => b.id === orderId);
               if (!target) return;
-              const cancelledFakeOrder: BookingOrder = {
-                ...target,
-                paymentStatus: 'Gagal',
-                status: 'Cancelled',
-                refundRejectedReason: reason,
-              };
               updateBookingsAndPersist((prev) =>
-                prev.map((b) => (b.id === orderId ? cancelledFakeOrder : b))
+                prev.map((b) =>
+                  b.id === orderId
+                    ? {
+                        ...b,
+                        paymentStatus: 'Gagal',
+                        status: 'Cancelled',
+                        refundRejectedReason: reason,
+                      }
+                    : b
+                )
               );
-              void triggerWhatsApp(cancelledFakeOrder.wa, buildCancelBookingWaMessage(cancelledFakeOrder));
               const rejectNotif: AppNotification = {
                 id: Date.now(),
                 target: 'customer',
@@ -2492,15 +2111,27 @@ export default function App() {
                 orderId: target.id,
               };
               addNotificationsAndSync([rejectNotif]);
+              const rawPhone = target.wa.replace(/[^0-9]/g, '');
+              const waTarget = rawPhone.startsWith('0')
+                ? '62' + rawPhone.slice(1)
+                : rawPhone;
+              const waRejectUrl = `https://wa.me/${waTarget}?text=${encodeURIComponent(
+                `Halo Kak *${target.customer}*, kami dari *Admin Griya Ayu Sport Massage & Spa*.\n\nSetelah kami melakukan pengecekan pada struk screenshot pembayaran *#GA-${String(
+                  target.id
+                ).slice(-6)}* (${target.payMethod} • ${formatRupiah(
+                  target.total
+                )}), bukti pembayaran tersebut *belum masuk ke mutasi rekening resmi / tidak valid*.\n\n📌 *Catatan Admin:* ${reason}\n\nOleh karena itu jadwal *${
+                  target.datePretty
+                } • Jam ${
+                  target.time
+                } WIB* otomatis dibatalkan dan dibuka kembali. Silakan hubungi kami atau kirimkan bukti pembayaran yang sah ya. Terima kasih.`
+              )}`;
               showToast(
-                'Reservasi dibatalkan & konfirmasi terkirim ke WhatsApp.',
-                `Pesanan ${target.customer} telah dibatalkan (${reason}) dan konfirmasi pembatalan otomatis dikirim ke WhatsApp pelanggan.`
+                'Pesanan Ditolak & Slot Dibuka Kembali ⚠️',
+                `Pesanan ${target.customer} telah dibatalkan karena bukti pembayaran tidak valid / palsu. Klik tombol WhatsApp untuk mengabari pelanggan.`,
+                waRejectUrl
               );
             }}
-            onCancelBooking={handleAdminCancelBooking}
-            onRescheduleBooking={(orderId, newDateIso, newDatePretty, newTimeSlot) =>
-              handleRescheduleBooking(orderId, newDateIso, newDatePretty, newTimeSlot, true)
-            }
             onDeleteBooking={handleDeleteBookingOrder}
             onToggleWeekdayHoliday={handleToggleWeekdayHoliday}
             onToggleCustomHolidayDate={handleToggleCustomHolidayDate}
@@ -2533,40 +2164,6 @@ export default function App() {
           </div>
         )}
 
-        {/* BANNER FEEDBACK PENGIRIMAN WHATSAPP GATEWAY */}
-        {waStatusBanner && (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 w-full max-w-sm z-[70] px-4 pointer-events-auto animate-fade">
-            <div
-              className={`rounded-2xl p-3.5 shadow-2xl border-2 flex items-start justify-between gap-2.5 ${
-                waStatusBanner.ok
-                  ? 'bg-[#0B261C] text-white border-[#D4AF37]'
-                  : 'bg-red-900 text-white border-red-400'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <i
-                  className={`fa-brands fa-whatsapp text-lg mt-0.5 ${
-                    waStatusBanner.ok ? 'text-[#25D366]' : 'text-red-300'
-                  }`}
-                ></i>
-                <div className="min-w-0">
-                  <p className="text-xs font-black text-[#D4AF37]">{waStatusBanner.title}</p>
-                  <p className="text-[11px] font-medium text-emerald-50 leading-snug mt-0.5 break-words">
-                    {waStatusBanner.message}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWaStatusBanner(null)}
-                className="text-xs font-black text-white/80 hover:text-white px-1.5"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* MODAL PEMBAYARAN OTOMATIS QRIS & VIRTUAL ACCOUNT + PIN (20 MENIT) */}
         <PaymentModal
           isOpen={paymentModalOpen}
@@ -2586,7 +2183,6 @@ export default function App() {
           onChangeMethodType={handleChangeMethodType}
           onPayFromReceipt={handlePaymentSuccess}
           onFailFromReceipt={handlePaymentFailed}
-          onVerifyPayment={handleVerifyPayment}
           onCopyText={handleCopyText}
         />
 

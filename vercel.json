@@ -1,20 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/api/send-message",
-      "destination": "https://guitars-insured-execute-gardening.trycloudflare.com/api/send-message"
-    },
-    {
-      "source": "/api/cancel-booking",
-      "destination": "https://guitars-insured-execute-gardening.trycloudflare.com/api/cancel-booking"
-    },
-    {
-      "source": "/api/reschedule-booking",
-      "destination": "https://guitars-insured-execute-gardening.trycloudflare.com/api/reschedule-booking"
-    },
-    {
-      "source": "/wa-api/:path*",
-      "destination": "https://guitars-insured-execute-gardening.trycloudflare.com/:path*"
+      "source": "/api/vps/:path*",
+      "destination": "http://104.234.26.109:2219/api/:path*"
     }
   ]
 }

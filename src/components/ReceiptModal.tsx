@@ -9,6 +9,8 @@ import {
   GRIYA_AYU_QRIS_IMAGE,
   GRIYA_AYU_QRIS_MERCHANT,
   GRIYA_AYU_BANK_ACCOUNTS,
+  buildCustomerBookingWaToAdminMessage,
+  buildAdminWaConfirmationMessage,
   GRIYA_AYU_ADDRESS,
   GRIYA_AYU_MAPS_URL,
   QRIS_PAYMENT_CHANNELS,
@@ -25,11 +27,9 @@ interface ReceiptModalProps {
     orderId: number,
     methodType: PaymentMethodType,
     paymentProofImage?: string,
-    paymentChannel?: string,
-    healthNote?: string
+    paymentChannel?: string
   ) => void;
   onFailFromReceipt?: (orderId: number, methodType: PaymentMethodType) => void;
-  onVerifyPayment?: (orderId: number) => void;
   onCopyText?: (text: string, label: string) => void;
 }
 
@@ -40,7 +40,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onChangeMethodType,
   onPayFromReceipt,
   onFailFromReceipt,
-  onVerifyPayment,
   onCopyText,
 }) => {
   const [remainingMs, setRemainingMs] = useState<number>(20 * 60 * 1000);
@@ -48,7 +47,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [selectedChannel, setSelectedChannel] = useState<string>(QRIS_PAYMENT_CHANNELS[0]);
   const [receiptProofImage, setReceiptProofImage] = useState<string>('');
   const [receiptProofError, setReceiptProofError] = useState<string>('');
-  const [receiptHealthNote, setReceiptHealthNote] = useState<string>('');
   const [zoomProofOpen, setZoomProofOpen] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
 
@@ -65,12 +63,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         setSelectedChannel(order.paymentChannel || BANK_TRANSFER_CHANNELS[0]);
       }
       setReceiptProofImage(order.paymentProofImage || '');
-      setReceiptHealthNote(order.healthNote || '');
       setReceiptProofError('');
       setZoomProofOpen(false);
       setZoomLevel(1);
     }
-  }, [order?.id, order?.payMethodType, order?.paymentProofImage, order?.healthNote]);
+  }, [order?.id, order?.payMethodType, order?.paymentProofImage]);
 
   useEffect(() => {
     if (!order) return;
@@ -85,12 +82,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   if (!order) return null;
 
-  const trxNumber =
-    order.transactionNumber && order.transactionNumber.trim()
-      ? order.transactionNumber.trim().startsWith('#')
-        ? order.transactionNumber.trim()
-        : `#${order.transactionNumber.trim()}`
-      : `#GA-${String(order.id).slice(-6)}`;
+  const invoiceCode = `GA-${String(order.id).slice(-6)}`;
   const isLocked = isOrderLockedStatus(order);
   const isFailed = order.paymentStatus === 'Gagal' || order.status === 'Cancelled';
   const isExpired = !isLocked && remainingMs <= 0;
@@ -153,11 +145,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         order.id,
         selectedType,
         isCashSelected ? undefined : receiptProofImage,
-        isCashSelected ? 'Cash / Bayar di Tempat' : selectedChannel,
-        receiptHealthNote.trim() || undefined
+        isCashSelected ? 'Cash / Bayar di Tempat' : selectedChannel
       );
     }
   };
+
+  const customerToAdminBookingWa = buildCustomerBookingWaToAdminMessage(order);
+  const adminToCustomerConfirmation = buildAdminWaConfirmationMessage(order);
 
   return (
     <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3 backdrop-blur-sm animate-fade">
@@ -197,10 +191,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           >
             {isLocked
               ? `STATUS: ${order.paymentStatus.toUpperCase()} • JAM TERKUNCI`
-              : order.paymentStatus === 'Dibatalkan'
-              ? 'STATUS PESANAN: DIBATALKAN (SLOT DILEPASKAN)'
-              : order.paymentStatus === 'Dibatalkan (Waktu Habis / Kedaluwarsa)' || isExpired
-              ? 'DIBATALKAN (WAKTU HABIS / KEDALUWARSA)'
+              : isExpired
+              ? 'STATUS PEMBAYARAN: KEDALUWARSA (20 MENIT HABIS)'
               : isFailed
               ? 'STATUS PEMBAYARAN: GAGAL (BELUM LUNAS)'
               : `STATUS PEMBAYARAN: PENDING (${formatCountdown(remainingMs)})`}
@@ -223,7 +215,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <span className="text-[9px] text-stone-400 font-semibold block">
                   NOMOR TRANSAKSI
                 </span>
-                <span className="font-mono font-black text-xs text-[#0B261C]">{trxNumber}</span>
+                <span className="font-mono font-black text-xs text-[#0B261C]">#{invoiceCode}</span>
               </div>
               <div className="text-right">
                 <span className="text-[9px] text-stone-400 font-semibold block">
@@ -242,14 +234,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 ) : isLocked ? (
                   <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-flex items-center gap-1">
                     <i className="fa-solid fa-check text-[9px]"></i> {order.paymentStatus}
-                  </span>
-                ) : order.paymentStatus === 'Dibatalkan' ? (
-                  <span className="text-[10px] font-black text-stone-700 bg-stone-200 px-2 py-0.5 rounded border border-stone-400 inline-flex items-center gap-1">
-                    <i className="fa-solid fa-ban text-[9px]"></i> DIBATALKAN
-                  </span>
-                ) : order.paymentStatus === 'Dibatalkan (Waktu Habis / Kedaluwarsa)' || isExpired ? (
-                  <span className="text-[10px] font-black text-red-700 bg-red-50 px-2 py-0.5 rounded border border-red-200 inline-flex items-center gap-1">
-                    <i className="fa-solid fa-hourglass-end text-[9px]"></i> Dibatalkan (Kedaluwarsa)
                   </span>
                 ) : isFailed ? (
                   <span className="text-[10px] font-black text-red-700 bg-red-50 px-2 py-0.5 rounded border border-red-200 inline-flex items-center gap-1">
@@ -278,30 +262,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   {order.items}
                 </span>
               </div>
-              {order.healthNote && (
-                <div className="bg-amber-50/80 border border-amber-200 px-2.5 py-1.5 rounded-lg text-[10px]">
-                  <span className="font-black text-[#0B261C] block">
-                    🩺 Catatan Keluhan / Fokus Pijat:
-                  </span>
-                  <p className="text-stone-800 font-semibold leading-snug mt-0.5">
-                    {order.healthNote}
-                  </p>
-                </div>
-              )}
               <div className="flex justify-between">
                 <span className="text-stone-500">Tanggal & Jam:</span>
                 <span className="font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
                   {order.datePretty} • {order.time} WIB
                 </span>
               </div>
-              {order.previousSchedule && (
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-stone-400">Jadwal Sebelum Reschedule:</span>
-                  <span className="font-bold text-stone-500 line-through">
-                    {order.previousSchedule}
-                  </span>
-                </div>
-              )}
               <div className="flex justify-between items-start gap-2">
                 <span className="text-stone-500 flex-shrink-0">Pembayaran Melalui:</span>
                 <span className="font-extrabold text-[#0B261C] text-right">
@@ -643,49 +609,43 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <p className="text-[11px] text-emerald-900 font-bold leading-snug bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
                   <i className="fa-solid fa-circle-check mr-1.5 text-emerald-600"></i>
                   Pembayaran <b>BERHASIL</b> & jadwal sesi <b>{order.time} WIB</b> telah dikunci
-                  secara permanen (<b>{order.paymentStatus}</b>).
+                  secara permanen (<b>{order.paymentStatus}</b>). Klik tombol WhatsApp di bawah untuk
+                  mengirim bukti booking ke Admin.
                 </p>
               </div>
             )}
           </div>
 
-          {/* Notifikasi Otomatis WhatsApp Pelanggan / ACC Admin */}
-          <div className="space-y-2.5">
+          {/* Tombol Kirim Bukti Booking ke WhatsApp Admin / ACC Admin */}
+          <div className="space-y-2">
             {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onVerifyPayment) {
-                    onVerifyPayment(order.id);
-                  }
-                }}
+              <a
+                href={adminToCustomerConfirmation.url}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="tactile-btn gold-shimmer-card flex items-center justify-center gap-2 w-full min-h-[48px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-3 px-4 rounded-2xl text-xs shadow-lg uppercase tracking-wider"
               >
                 <i className="fa-brands fa-whatsapp text-base"></i>
-                <span>Konfirmasi Pembayaran / Tandai Lunas & Kirim Struk WA</span>
-              </button>
+                <span>ACC & Kirim Konfirmasi WA ke Pelanggan</span>
+              </a>
             ) : isLocked ? (
-              <div className="bg-gradient-to-r from-[#0B261C] via-[#143d2d] to-[#0B261C] border border-[#D4AF37]/80 rounded-2xl p-3.5 text-left shadow-md flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#25D366]/20 border border-[#25D366]/50 text-[#25D366] flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <i className="fa-brands fa-whatsapp text-lg"></i>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block mb-0.5">
-                    Notifikasi Otomatis WhatsApp Resmi
-                  </span>
-                  <p className="text-xs text-emerald-50 font-medium leading-relaxed">
-                    Detail reservasi Anda telah dikirimkan secara otomatis ke nomor WhatsApp terdaftar. Mohon cek pesan masuk dari WhatsApp resmi Griya Ayu.
-                  </p>
-                </div>
-              </div>
+              <a
+                href={customerToAdminBookingWa.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tactile-btn gold-shimmer-card flex items-center justify-center gap-2 w-full min-h-[50px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm shadow-lg uppercase tracking-wide border border-emerald-400 text-center"
+              >
+                <i className="fa-brands fa-whatsapp text-lg flex-shrink-0"></i>
+                <span>Kirim Bukti Booking ke WhatsApp Admin</span>
+              </a>
             ) : null}
 
             <button
               type="button"
               onClick={onClose}
-              className="tactile-btn w-full min-h-[46px] bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] border border-[#D4AF37]/60 font-black py-3 px-4 rounded-2xl text-xs shadow-sm flex items-center justify-center gap-2"
+              className="tactile-btn w-full min-h-[44px] bg-stone-200 hover:bg-stone-300 text-stone-800 font-extrabold py-2.5 rounded-2xl text-xs"
             >
-              <span>Tutup Struk</span>
+              Tutup Struk
             </button>
           </div>
         </div>

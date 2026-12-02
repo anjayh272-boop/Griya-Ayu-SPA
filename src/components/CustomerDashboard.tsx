@@ -10,7 +10,6 @@ import {
   ServiceGridCategory,
   PointReward,
   ServiceItem,
-  HomeServiceScheduleConfig,
 } from '../types/index.ts';
 import {
   calculateOrderPricing,
@@ -26,11 +25,9 @@ import {
   isOrderLockedStatus,
   getPaymentMethodDetails,
   checkBookingRefundEligibility,
-  checkBookingRescheduleEligibility,
   compressImageFileToDataUrl,
-  normalizeHomeServiceSchedule,
-  isHomeServiceDateAvailable,
-  getActiveHomeServiceSlotsForDate,
+  buildCustomerBookingWaToAdminMessage,
+  buildCustomerToAdminRefundWaMessage,
   GRIYA_AYU_QRIS_IMAGE,
   GRIYA_AYU_QRIS_NMID,
   GRIYA_AYU_QRIS_MERCHANT,
@@ -45,7 +42,6 @@ import {
   PACKAGE_CATALOG,
   ANATOMY_LOCATIONS,
   POINT_REWARDS,
-  DEFAULT_HOME_SERVICE_SCHEDULE,
 } from '../data/mockData.ts';
 import { AccountPanel } from './AccountPanel.tsx';
 import { GriyaAyuLogo } from './GriyaAyuLogo.tsx';
@@ -60,7 +56,6 @@ interface CustomerDashboardProps {
   packageServices?: ServiceItem[];
   closedWeekdays: number[];
   closedSpecificDates: string[];
-  homeServiceSchedule?: HomeServiceScheduleConfig;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onUpdateUser: (updated: User) => void;
@@ -72,7 +67,6 @@ interface CustomerDashboardProps {
     itemsSummary: string;
     pointsEarned: number;
     pointsRedeemedCost: number;
-    healthNote?: string;
   }) => void;
   onConfirmWizardBooking?: (draft: {
     total: number;
@@ -86,18 +80,10 @@ interface CustomerDashboardProps {
     markAsPaid: boolean;
     paymentProofImage?: string;
     paymentChannel?: string;
-    healthNote?: string;
     existingOrderId?: number | null;
     silentReceipt?: boolean;
   }) => BookingOrder | null;
-  onCancelPendingBooking?: (orderId: number) => void;
   onRequestRefund?: (orderId: number, refundInfo: RefundRequestInfo) => void;
-  onRescheduleBooking?: (
-    orderId: number,
-    newDateIso: string,
-    newDatePretty: string,
-    newTimeSlot: string
-  ) => void;
   onRedeemPointReward?: (reward: PointReward) => void;
   onCopyText?: (text: string, label: string) => void;
   onViewReceipt: (order: BookingOrder) => void;
@@ -116,15 +102,12 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   packageServices,
   closedWeekdays,
   closedSpecificDates,
-  homeServiceSchedule,
   language,
   onChangeLanguage,
   onUpdateUser,
   onOpenPaymentModal,
   onConfirmWizardBooking,
-  onCancelPendingBooking,
   onRequestRefund,
-  onRescheduleBooking,
   onRedeemPointReward,
   onCopyText,
   onViewReceipt,
@@ -201,7 +184,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   );
   const [step3ProofImage, setStep3ProofImage] = useState<string>('');
   const [step3ProofError, setStep3ProofError] = useState<string>('');
-  const [step3HealthNote, setStep3HealthNote] = useState<string>('');
 
   const handleStep3ProofUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -222,37 +204,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
     }
   };
 
-  // State Modal Konfirmasi Pembatalan Pesanan Berstatus "Pending Pembayaran" (1-Klik Tanpa Form Rekening/Bukti Transfer)
-  const [pendingCancelModalOrder, setPendingCancelModalOrder] = useState<BookingOrder | null>(null);
-
-  // Sinkronkan step3PendingOrderId jika pesanan pending tersebut dibatalkan atau kedaluwarsa
-  useEffect(() => {
-    if (!step3PendingOrderId) return;
-    const matched = bookings.find((b) => b.id === step3PendingOrderId);
-    if (matched && matched.status === 'Cancelled') {
-      setStep3PendingOrderId(null);
-      if (bookingStep === 3) {
-        setSelectedTimeSlot(null);
-        setBookingStep(1);
-      }
-    }
-  }, [bookings, step3PendingOrderId, bookingStep]);
-
-  const handleConfirmCancelPendingOrder = () => {
-    if (!pendingCancelModalOrder) return;
-    const targetId = pendingCancelModalOrder.id;
-    if (onCancelPendingBooking) {
-      onCancelPendingBooking(targetId);
-    }
-    if (step3PendingOrderId === targetId) {
-      setStep3PendingOrderId(null);
-      setSelectedTimeSlot(null);
-      setBookingStep(1);
-    }
-    setPendingCancelModalOrder(null);
-  };
-
-  // State Modal Formulir Pengajuan Pembatalan / Refund (Khusus Pesanan Lunas / Terkonfirmasi)
+  // State Modal Formulir Pengajuan Pembatalan / Refund
   const [refundModalOrder, setRefundModalOrder] = useState<BookingOrder | null>(null);
   const [refundReason, setRefundReason] = useState<string>('');
   const [refundBankName, setRefundBankName] = useState<string>('Bank BCA');
@@ -260,78 +212,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   const [refundAccountHolder, setRefundAccountHolder] = useState<string>('');
   const [refundProofImage, setRefundProofImage] = useState<string>('');
   const [refundFormError, setRefundFormError] = useState<string>('');
-
-  // State Modal Reschedule Mandiri (Ganti Jadwal maksimal 4 jam sebelum jadwal awal)
-  const [rescheduleModalOrder, setRescheduleModalOrder] = useState<BookingOrder | null>(null);
-  const [rescheduleDateIso, setRescheduleDateIso] = useState<string>(() => getTodayIso());
-  const [rescheduleDatePretty, setRescheduleDatePretty] = useState<string>(() =>
-    formatDatePretty(new Date())
-  );
-  const [rescheduleTimeSlot, setRescheduleTimeSlot] = useState<string | null>(null);
-  const [rescheduleError, setRescheduleError] = useState<string>('');
-
-  const handleOpenRescheduleModal = (order: BookingOrder) => {
-    setRescheduleModalOrder(order);
-    setRescheduleDateIso(order.date);
-    setRescheduleDatePretty(order.datePretty);
-    setRescheduleTimeSlot(null);
-    setRescheduleError('');
-  };
-
-  const handleSubmitRescheduleForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rescheduleModalOrder || !onRescheduleBooking) return;
-
-    const eligibility = checkBookingRescheduleEligibility(
-      rescheduleModalOrder.date,
-      rescheduleModalOrder.time,
-      nowMs
-    );
-    if (!eligibility.canReschedule) {
-      setRescheduleError(
-        'Batas waktu ganti jadwal (maksimal 4 jam sebelum jadwal awal) sudah terlewati.'
-      );
-      return;
-    }
-
-    const isRescheduleHoliday = calendarDays.find((d) => d.iso === rescheduleDateIso)?.isHoliday;
-    if (isRescheduleHoliday) {
-      setRescheduleTimeSlot(null);
-      setRescheduleError('Tanggal ini tidak menerima reservasi (Tutup/Libur).');
-      return;
-    }
-
-    if (!rescheduleTimeSlot) {
-      setRescheduleError('Silakan pilih jam sesi baru yang tersedia terlebih dahulu.');
-      return;
-    }
-
-    if (
-      rescheduleDateIso === rescheduleModalOrder.date &&
-      rescheduleTimeSlot === rescheduleModalOrder.time
-    ) {
-      setRescheduleError('Silakan pilih tanggal atau jam yang berbeda dari jadwal awal Anda.');
-      return;
-    }
-
-    if (
-      isDatePast(rescheduleDateIso, nowMs) ||
-      isTimeSlotPast(rescheduleDateIso, rescheduleTimeSlot, nowMs)
-    ) {
-      setRescheduleError(
-        'Tanggal atau jam baru yang dipilih sudah terlewat. Silakan pilih jadwal lain.'
-      );
-      return;
-    }
-
-    onRescheduleBooking(
-      rescheduleModalOrder.id,
-      rescheduleDateIso,
-      rescheduleDatePretty,
-      rescheduleTimeSlot
-    );
-    setRescheduleModalOrder(null);
-  };
 
   const handleOpenRefundModal = (order: BookingOrder) => {
     setRefundModalOrder(order);
@@ -369,7 +249,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
     const isCashOrder =
       refundModalOrder.payMethodType === 'cash' ||
       refundModalOrder.payMethod.toLowerCase().includes('cash') ||
-      refundModalOrder.payMethod.toLowerCase().includes('tempat');
+      refundModalOrder.payMethod.toLowerCase().includes('tempat') ||
+      refundModalOrder.paymentStatus === 'Pending';
 
     if (!refundReason.trim()) {
       setRefundFormError('Mohon isi alasan pembatalan jadwal terlebih dahulu.');
@@ -412,28 +293,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   const todayIso = getTodayIso(nowMs);
   const currentTimeHm = getCurrentTimeHm(nowMs);
 
-  const activeHomeServiceSchedule = React.useMemo(
-    () => normalizeHomeServiceSchedule(homeServiceSchedule || DEFAULT_HOME_SERVICE_SCHEDULE),
-    [homeServiceSchedule]
-  );
-
-  // Status ketersediaan Home Service pada tanggal yang sedang dipilih pelanggan
-  const selectedDateHomeServiceStatus = React.useMemo(
-    () =>
-      isHomeServiceDateAvailable(
-        selectedDateIso,
-        activeHomeServiceSchedule,
-        closedSpecificDates
-      ),
-    [selectedDateIso, activeHomeServiceSchedule, closedSpecificDates]
-  );
-
-  // Daftar slot jam Home Service yang aktif untuk tanggal terpilih
-  const activeHomeServiceSlotsForSelectedDate = React.useMemo(
-    () => getActiveHomeServiceSlotsForDate(selectedDateIso, activeHomeServiceSchedule),
-    [selectedDateIso, activeHomeServiceSchedule]
-  );
-
   // Generate kalender: menampilkan 2 hari sebelumnya (misal tgl 18 & 19 yang otomatis abu-abu/terlewat) + hari ini (tgl 20) + 29 hari ke depan
   const calendarDays = React.useMemo(() => {
     const days: Array<{
@@ -443,8 +302,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       dayNum: number;
       monthName: string;
       isHoliday: boolean;
-      isStudioHoliday: boolean;
-      isHomeServiceClosed: boolean;
       isPast: boolean;
       isToday: boolean;
     }> = [];
@@ -476,14 +333,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       const iso = `${yyyy}-${mm}-${dd}`;
       const dayIdx = d.getDay();
       const pretty = `${dayLabels[dayIdx]}, ${d.getDate()} ${monthLabels[d.getMonth()]} ${yyyy}`;
-      const studioHoliday = isDateHoliday(iso, dayIdx, closedWeekdays, closedSpecificDates);
-      const hsAvailability = isHomeServiceDateAvailable(
-        iso,
-        activeHomeServiceSchedule,
-        closedSpecificDates
-      );
-      const homeServiceClosed = !hsAvailability.available;
-      const holiday = visitType === 'home_service' ? homeServiceClosed : studioHoliday;
+      const holiday = isDateHoliday(iso, dayIdx, closedWeekdays, closedSpecificDates);
       const past = iso < todayIso;
 
       days.push({
@@ -493,50 +343,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         dayNum: d.getDate(),
         monthName: monthLabels[d.getMonth()],
         isHoliday: holiday,
-        isStudioHoliday: studioHoliday,
-        isHomeServiceClosed: homeServiceClosed,
         isPast: past,
         isToday: iso === todayIso,
       });
     }
     return days;
-  }, [
-    closedWeekdays,
-    closedSpecificDates,
-    activeHomeServiceSchedule,
-    visitType,
-    todayIso,
-    nowMs,
-  ]);
+  }, [closedWeekdays, closedSpecificDates, todayIso]);
 
-  const isSelectedDateStudioHoliday = React.useMemo(() => {
-    const [y, m, d] = selectedDateIso.split('-').map(Number);
-    const dateObj = new Date(y, (m || 1) - 1, d || 1);
-    return isDateHoliday(
-      selectedDateIso,
-      dateObj.getDay(),
-      closedWeekdays,
-      closedSpecificDates
-    );
-  }, [selectedDateIso, closedWeekdays, closedSpecificDates]);
-
-  const isSelectedDateHoliday = React.useMemo(() => {
-    const matchedDay = calendarDays.find((d) => d.iso === selectedDateIso);
-    if (matchedDay) {
-      return matchedDay.isHoliday;
-    }
-    return visitType === 'home_service'
-      ? !selectedDateHomeServiceStatus.available
-      : isSelectedDateStudioHoliday;
-  }, [
-    calendarDays,
-    selectedDateIso,
-    visitType,
-    selectedDateHomeServiceStatus.available,
-    isSelectedDateStudioHoliday,
-  ]);
-
-  // Otomatis koreksi jika tanggal terpilih sudah lewat, serta reset jam jika tanggal libur, sudah terlewat, atau tidak tersedia pada mode Home Service
+  // Otomatis koreksi jika tanggal terpilih sudah lewat atau hari libur, serta reset jam jika sudah terlewat
   useEffect(() => {
     if (isDatePast(selectedDateIso, nowMs)) {
       const firstOpen = calendarDays.find((d) => !d.isPast && !d.isHoliday);
@@ -551,41 +365,10 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       return;
     }
 
-    if (isSelectedDateHoliday) {
-      if (selectedTimeSlot !== null) {
-        setSelectedTimeSlot(null);
-      }
-      return;
-    }
-
     if (selectedTimeSlot && isTimeSlotPast(selectedDateIso, selectedTimeSlot, nowMs)) {
       setSelectedTimeSlot(null);
-      return;
     }
-
-    if (visitType === 'home_service') {
-      if (!selectedDateHomeServiceStatus.available) {
-        if (selectedTimeSlot) setSelectedTimeSlot(null);
-        return;
-      }
-      if (
-        selectedTimeSlot &&
-        !activeHomeServiceSlotsForSelectedDate.some((s) => s.time === selectedTimeSlot)
-      ) {
-        setSelectedTimeSlot(null);
-      }
-    }
-  }, [
-    nowMs,
-    todayIso,
-    selectedDateIso,
-    selectedTimeSlot,
-    calendarDays,
-    visitType,
-    isSelectedDateHoliday,
-    selectedDateHomeServiceStatus,
-    activeHomeServiceSlotsForSelectedDate,
-  ]);
+  }, [nowMs, todayIso, selectedDateIso, selectedTimeSlot, calendarDays]);
 
   // Daftar reward poin yang dikelola Admin (hanya menampilkan yang aktif/tersedia di halaman pelanggan)
   const allManagedRewards = pointRewards && pointRewards.length > 0 ? pointRewards : POINT_REWARDS;
@@ -699,12 +482,9 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       return;
     }
     if (isHoliday) {
-      setSelectedDateIso(iso);
-      setSelectedDatePretty(pretty);
-      setSelectedTimeSlot(null);
       onShowToast(
-        isEn ? 'Closed on Selected Date' : 'Jadwal Tutup / Libur',
-        'Tanggal ini tidak menerima reservasi (Tutup/Libur).'
+        isEn ? 'Closed on Selected Date' : 'Jadwal Sedang Libur',
+        `Mohon maaf, pada hari ${pretty} Griya Ayu sedang LIBUR operasional. Silakan pilih tanggal lain yang tersedia.`
       );
       return;
     }
@@ -753,22 +533,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       );
       return;
     }
-    if (isSelectedDateHoliday) {
-      setSelectedTimeSlot(null);
-      onShowToast(
-        'Jadwal Tutup / Libur',
-        'Tanggal ini tidak menerima reservasi (Tutup/Libur).'
-      );
-      return;
-    }
-    if (visitType === 'home_service' && !selectedDateHomeServiceStatus.available) {
-      setSelectedTimeSlot(null);
-      onShowToast(
-        'Home Service Tidak Tersedia',
-        'Maaf, layanan Home Service tidak tersedia pada hari tersebut.'
-      );
-      return;
-    }
     if (!selectedTimeSlot) {
       onShowToast(
         isEn ? 'Select Session Time' : 'Pilih Jam Sesi Terapi',
@@ -798,7 +562,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         pointsRedeemedCost: pricing.rewardObj.cost,
         payMethodType: step3MethodType,
         markAsPaid: false,
-        healthNote: step3HealthNote.trim() || undefined,
         existingOrderId: step3PendingOrderId,
         silentReceipt: true,
       });
@@ -825,16 +588,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       onShowToast(
         'Waktu Pembayaran 20 Menit Berakhir (Gagal) ⏳',
         'Maaf, batas waktu pembayaran 20 menit telah berakhir sehingga Anda tidak dapat melakukan pembayaran lagi pada pesanan ini. Silakan pilih jadwal kembali.'
-      );
-      return;
-    }
-
-    if (isSelectedDateHoliday) {
-      setSelectedTimeSlot(null);
-      goToStep(2);
-      onShowToast(
-        'Jadwal Tutup / Libur',
-        'Tanggal ini tidak menerima reservasi (Tutup/Libur).'
       );
       return;
     }
@@ -882,7 +635,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         markAsPaid: true,
         paymentProofImage: requiresProof ? step3ProofImage : undefined,
         paymentChannel: resolvedChannel,
-        healthNote: step3HealthNote.trim() || undefined,
         existingOrderId: step3PendingOrderId,
         silentReceipt: false,
       });
@@ -897,7 +649,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         setStep3PendingOrderId(null);
         setStep3ProofImage('');
         setStep3ProofError('');
-        setStep3HealthNote('');
       }
     } else {
       onOpenPaymentModal({
@@ -908,7 +659,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         itemsSummary: finalItemsSummary,
         pointsEarned: pricing.pts,
         pointsRedeemedCost: pricing.rewardObj.cost,
-        healthNote: step3HealthNote.trim() || undefined,
       });
     }
   };
@@ -920,10 +670,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   );
 
   const pendingUserBookings = userBookings.filter(
-    (b) =>
-      b.status === 'Pending_Payment' &&
-      b.paymentStatus === 'Pending' &&
-      b.expiresAt > nowMs
+    (b) => b.paymentStatus === 'Pending' && b.expiresAt > nowMs
   );
 
   const customerNotifications = notifications.filter(
@@ -950,34 +697,32 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       {/* HEADER ATAS RINGKAS & JELAS                                       */}
       {/* ================================================================= */}
       <header className="bg-gradient-to-b from-[#0B261C] via-[#0f3326] to-[#144533] text-white px-3.5 py-2.5 rounded-b-3xl shadow-md border-b border-[#D4AF37]/50">
-        <div className="flex justify-between items-center gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="flex items-center justify-center shrink-0">
-              <GriyaAyuLogo size="sm" showBadge={false} floating={false} />
-            </div>
-            <div className="min-w-0 flex-1 flex flex-col justify-center">
+        <div className="flex justify-between items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <GriyaAyuLogo size="sm" showBadge={false} floating={true} />
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="font-brand text-sm sm:text-base font-bold tracking-wide text-[#D4AF37] whitespace-nowrap leading-none">
+                <h1 className="font-brand text-sm sm:text-base font-bold tracking-wide text-[#D4AF37] whitespace-nowrap leading-tight">
                   GRIYA AYU
                 </h1>
                 <span className="text-[9px] leading-none bg-[#D4AF37]/20 border border-[#D4AF37]/60 text-amber-300 px-1.5 py-0.5 rounded font-black whitespace-nowrap flex-shrink-0">
                   AIFMO-P
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-100/90 font-medium truncate leading-tight mt-1 flex items-center gap-1">
-                <i className="fa-solid fa-location-dot text-amber-400 text-[10px] shrink-0"></i>
-                <span className="truncate">Graha Cipta 5 Blok E7 No.3</span>
+              <p className="text-[11px] text-emerald-100/90 font-medium truncate mt-0.5">
+                <i className="fa-solid fa-location-dot text-amber-400 mr-1"></i>
+                Graha Cipta 5 Blok E7 No.3
               </p>
             </div>
           </div>
 
-          {/* Kanan Atas: Maps Cepat & Lonceng Notifikasi (Proporsional & Sejajar Vertikal) */}
+          {/* Kanan Atas: Maps Cepat & Lonceng Notifikasi */}
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <a
               href={GRIYA_AYU_MAPS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="tactile-btn h-9 px-3 rounded-xl bg-black/30 hover:bg-black/50 border border-[#D4AF37]/50 text-amber-300 text-[11px] font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap leading-none"
+              className="tactile-btn bg-black/30 hover:bg-black/50 border border-[#D4AF37]/50 text-amber-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl flex items-center gap-1 whitespace-nowrap"
             >
               <i className="fa-solid fa-map-location-dot text-xs"></i>
               <span>Maps</span>
@@ -1839,13 +1584,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         <button
                           key={item.iso}
                           type="button"
-                          aria-disabled="true"
                           onClick={() => handleDateSelect(item.iso, item.pretty, true, false)}
-                          className={`flex-shrink-0 w-15 py-2 rounded-2xl border flex flex-col items-center justify-center cursor-not-allowed transition ${
-                            isSelected
-                              ? 'border-red-500 bg-red-100/90 text-red-700 ring-2 ring-red-300'
-                              : 'border-red-200 bg-red-50/80 text-red-400 opacity-85'
-                          }`}
+                          className="flex-shrink-0 w-15 py-2 rounded-2xl border border-red-200 bg-red-50/80 text-red-400 flex flex-col items-center justify-center cursor-not-allowed"
                         >
                           <span className="text-xs font-extrabold uppercase">{item.dayName}</span>
                           <span className="text-base font-black leading-tight my-0.5 line-through">
@@ -1904,178 +1644,127 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 </div>
               </div>
 
-              {/* BAGIAN B: GRID SLOT JAM OPERASIONAL (SINKRON DENGAN JADWAL STUDIO / HOME SERVICE) */}
+              {/* BAGIAN B: GRID SLOT JAM OPERASIONAL */}
               <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-3">
                 <div className="flex justify-between items-center gap-2 flex-wrap">
-                  <div>
-                    <h2 className="text-base font-black text-[#0B261C]">
-                      {visitType === 'home_service'
-                        ? isEn
-                          ? 'Select Home Service Time'
-                          : 'Pilih Jam Sesi Home Service'
-                        : isEn
-                        ? 'Select Session Time'
-                        : 'Pilih Jam Sesi'}
-                    </h2>
-                    {visitType === 'home_service' &&
-                      !isSelectedDateHoliday &&
-                      selectedDateHomeServiceStatus.available && (
-                        <p className="text-[11px] font-bold text-amber-800 mt-0.5">
-                          🚗 Jam Operasional Hari{' '}
-                          {selectedDateHomeServiceStatus.daySchedule.dayName}:{' '}
-                          {selectedDateHomeServiceStatus.daySchedule.openTime} –{' '}
-                          {selectedDateHomeServiceStatus.daySchedule.closeTime} WIB
-                        </p>
-                      )}
-                  </div>
+                  <h2 className="text-base font-black text-[#0B261C]">
+                    {isEn ? 'Select Session Time' : 'Pilih Jam Sesi'}
+                  </h2>
                   <span className="bg-emerald-50 text-emerald-950 border border-emerald-200 px-2.5 py-1 rounded-xl text-xs font-black">
                     🕒 Sekarang {currentTimeHm} WIB
                   </span>
                 </div>
 
-                {/* JIKA TANGGAL TERPILIH BERSTATUS LIBUR (STUDIO MAUPUN HOME SERVICE) */}
-                {isSelectedDateHoliday ? (
-                  <div className="bg-red-50 border-2 border-red-300 text-red-900 p-4 rounded-2xl space-y-2.5 text-center animate-fade">
-                    <div className="w-11 h-11 rounded-full bg-red-100 text-red-700 border border-red-300 flex items-center justify-center mx-auto text-lg shadow-2xs">
-                      <i className="fa-solid fa-calendar-xmark"></i>
-                    </div>
-                    <h4 className="text-xs sm:text-sm font-black text-red-900 uppercase tracking-wide">
-                      Jadwal Operasional Sedang Tutup / Libur
-                    </h4>
-                    <p className="text-xs text-red-800 font-semibold leading-relaxed">
-                      Mohon Maaf, Studio Griya Ayu Sedang Tutup / Libur pada{' '}
-                      <b>{selectedDatePretty}</b>. Silakan pilih hari lain yang tersedia untuk
-                      reservasi.
-                    </p>
-                  </div>
-                ) : visitType === 'home_service' &&
-                  activeHomeServiceSlotsForSelectedDate.length === 0 ? (
-                  <div className="bg-amber-50 border-2 border-amber-300 text-amber-950 p-4 rounded-2xl space-y-1.5 text-center animate-fade">
-                    <i className="fa-regular fa-clock text-amber-700 text-lg"></i>
-                    <p className="text-xs sm:text-sm font-black">
-                      Maaf, layanan Home Service tidak tersedia pada hari tersebut
-                    </p>
-                    <p className="text-xs text-amber-900">
-                      Tidak ada slot jam Home Service yang aktif pada rentang jam operasional hari ini. Silakan pilih tanggal lain.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {(visitType === 'home_service'
-                      ? activeHomeServiceSlotsForSelectedDate
-                      : masterTimeSlots
-                    ).map((slot) => {
-                      const status = isSlotAvailable(
-                        slot.time,
-                        selectedDateIso,
-                        visitType === 'home_service'
-                          ? activeHomeServiceSlotsForSelectedDate
-                          : masterTimeSlots,
-                        bookings.filter((b) => b.id !== step3PendingOrderId),
-                        nowMs
-                      );
-                      const isSelected = selectedTimeSlot === slot.time;
+                <div className="grid grid-cols-3 gap-2.5">
+                  {masterTimeSlots.map((slot) => {
+                    const status = isSlotAvailable(
+                      slot.time,
+                      selectedDateIso,
+                      masterTimeSlots,
+                      bookings,
+                      nowMs
+                    );
+                    const isSelected = selectedTimeSlot === slot.time;
 
-                      if (status.reason === 'past') {
-                        return (
-                          <button
-                            key={slot.time}
-                            type="button"
-                            disabled
-                            aria-label={`Jam ${slot.time} Sudah Terlewat`}
-                            className="py-3 px-2 rounded-2xl bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center opacity-85"
-                          >
-                            <span className="text-sm sm:text-base font-black line-through text-stone-400">
-                              {slot.time}
-                            </span>
-                            <span className="text-xs font-bold text-stone-500 mt-0.5">
-                              {isEn ? 'Passed' : 'Terlewat'}
-                            </span>
-                          </button>
-                        );
-                      }
-
-                      if (status.reason === 'booked') {
-                        return (
-                          <button
-                            key={slot.time}
-                            disabled
-                            aria-label={`Jam ${slot.time} Terkunci`}
-                            className="py-3 px-2 rounded-2xl bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center opacity-85"
-                          >
-                            <span className="text-sm sm:text-base font-black line-through">
-                              {slot.time}
-                            </span>
-                            <span className="text-xs font-bold text-stone-500 mt-0.5">
-                              {isEn ? 'Locked' : 'Penuh'}
-                            </span>
-                          </button>
-                        );
-                      }
-
-                      if (status.reason === 'closed') {
-                        return (
-                          <button
-                            key={slot.time}
-                            type="button"
-                            onClick={() =>
-                              onShowToast(
-                                'Jam Sedang Tutup',
-                                `Jam ${slot.time} sedang ditutup sementara oleh Admin. Silakan pilih jam lain yang tersedia.`
-                              )
-                            }
-                            className="py-3 px-2 rounded-2xl striped-disabled text-stone-500 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center"
-                          >
-                            <span className="text-sm sm:text-base font-bold">{slot.time}</span>
-                            <span className="text-xs font-bold bg-stone-300 text-stone-700 px-1.5 rounded mt-0.5">
-                              {isEn ? 'Closed' : 'Tutup'}
-                            </span>
-                          </button>
-                        );
-                      }
-
+                    if (status.reason === 'past') {
                       return (
                         <button
                           key={slot.time}
                           type="button"
-                          onClick={() => setSelectedTimeSlot(slot.time)}
-                          className={`tactile-btn py-3 px-2 rounded-2xl border-2 transition flex flex-col items-center justify-center ${
-                            isSelected
-                              ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-sm'
-                              : 'bg-white text-[#0B261C] border-emerald-700/40 hover:border-emerald-800'
-                          }`}
+                          disabled
+                          aria-label={`Jam ${slot.time} Sudah Terlewat`}
+                          className="py-3 px-2 rounded-2xl bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center opacity-85"
                         >
-                          <span className="text-sm sm:text-base font-black">{slot.time}</span>
-                          <span
-                            className={`text-xs font-extrabold mt-0.5 ${
-                              isSelected ? 'text-[#D4AF37]' : 'text-emerald-700'
-                            }`}
-                          >
-                            {isSelected
-                              ? isEn
-                                ? '✓ Selected'
-                                : '✓ Dipilih'
-                              : isEn
-                              ? 'Available'
-                              : 'Tersedia'}
+                          <span className="text-sm sm:text-base font-black line-through text-stone-400">
+                            {slot.time}
+                          </span>
+                          <span className="text-xs font-bold text-stone-500 mt-0.5">
+                            {isEn ? 'Passed' : 'Terlewat'}
                           </span>
                         </button>
                       );
-                    })}
-                  </div>
-                )}
+                    }
 
-                {/* Tombol Navigasi Bawah Langkah 2 (Sticky Saat Jam Sesi Dipilih & Tanggal Tidak Libur) */}
+                    if (status.reason === 'booked') {
+                      return (
+                        <button
+                          key={slot.time}
+                          disabled
+                          aria-label={`Jam ${slot.time} Terkunci`}
+                          className="py-3 px-2 rounded-2xl bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center opacity-85"
+                        >
+                          <span className="text-sm sm:text-base font-black line-through">
+                            {slot.time}
+                          </span>
+                          <span className="text-xs font-bold text-stone-500 mt-0.5">
+                            {isEn ? 'Locked' : 'Penuh'}
+                          </span>
+                        </button>
+                      );
+                    }
+
+                    if (status.reason === 'closed') {
+                      return (
+                        <button
+                          key={slot.time}
+                          type="button"
+                          onClick={() =>
+                            onShowToast(
+                              'Jam Sedang Tutup',
+                              `Jam ${slot.time} sedang ditutup sementara oleh Admin. Silakan pilih jam lain yang tersedia.`
+                            )
+                          }
+                          className="py-3 px-2 rounded-2xl striped-disabled text-stone-500 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center"
+                        >
+                          <span className="text-sm sm:text-base font-bold">{slot.time}</span>
+                          <span className="text-xs font-bold bg-stone-300 text-stone-700 px-1.5 rounded mt-0.5">
+                            {isEn ? 'Closed' : 'Tutup'}
+                          </span>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={slot.time}
+                        type="button"
+                        onClick={() => setSelectedTimeSlot(slot.time)}
+                        className={`tactile-btn py-3 px-2 rounded-2xl border-2 transition flex flex-col items-center justify-center ${
+                          isSelected
+                            ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-sm'
+                            : 'bg-white text-[#0B261C] border-emerald-700/40 hover:border-emerald-800'
+                        }`}
+                      >
+                        <span className="text-sm sm:text-base font-black">{slot.time}</span>
+                        <span
+                          className={`text-xs font-extrabold mt-0.5 ${
+                            isSelected ? 'text-[#D4AF37]' : 'text-emerald-700'
+                          }`}
+                        >
+                          {isSelected
+                            ? isEn
+                              ? '✓ Selected'
+                              : '✓ Dipilih'
+                            : isEn
+                            ? 'Available'
+                            : 'Tersedia'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tombol Navigasi Bawah Langkah 2 (Sticky Saat Jam Sesi Dipilih) */}
                 <div
                   className={
-                    selectedTimeSlot && !isSelectedDateHoliday
+                    selectedTimeSlot
                       ? 'sticky bottom-[62px] z-30 pt-2'
                       : 'pt-3 border-t border-stone-200'
                   }
                 >
                   <div
                     className={`flex gap-2.5 ${
-                      selectedTimeSlot && !isSelectedDateHoliday
+                      selectedTimeSlot
                         ? 'bg-[#0B261C]/95 backdrop-blur-md p-2.5 rounded-2xl border-2 border-[#D4AF37] shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
                         : ''
                     }`}
@@ -2091,28 +1780,15 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
                     <button
                       type="button"
-                      disabled={isSelectedDateHoliday || !selectedTimeSlot}
                       onClick={handleGoToStep3}
-                      className={`flex-1 min-h-[46px] font-black py-2.5 px-4 rounded-xl text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 border transition ${
-                        isSelectedDateHoliday || !selectedTimeSlot
-                          ? 'bg-stone-200 text-stone-400 border-stone-300 cursor-not-allowed opacity-80 shadow-none'
-                          : 'tactile-btn gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] shadow-md border-amber-200'
-                      }`}
+                      className="tactile-btn gold-shimmer-card flex-1 min-h-[46px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2"
                     >
                       <span>
-                        {isSelectedDateHoliday
-                          ? 'Tanggal Libur (Tutup)'
-                          : selectedTimeSlot
+                        {selectedTimeSlot
                           ? `Lanjut Pembayaran (${selectedTimeSlot})`
                           : 'Lanjut ke Pembayaran'}
                       </span>
-                      <i
-                        className={`fa-solid ${
-                          isSelectedDateHoliday || !selectedTimeSlot
-                            ? 'fa-lock'
-                            : 'fa-arrow-right'
-                        }`}
-                      ></i>
+                      <i className="fa-solid fa-arrow-right"></i>
                     </button>
                   </div>
                 </div>
@@ -2217,33 +1893,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       );
                     })}
                   </select>
-                </div>
-
-                {/* Form Catatan Keluhan Fisik (Health / Treatment Note) Saat Booking */}
-                <div className="bg-black/30 p-3.5 rounded-2xl border border-[#D4AF37]/40 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="step3HealthNoteInput"
-                      className="text-xs font-black text-[#D4AF37] flex items-center gap-1.5"
-                    >
-                      <i className="fa-solid fa-notes-medical"></i>
-                      <span>Catatan Keluhan / Fokus Pijat</span>
-                    </label>
-                    <span className="text-[10px] font-bold bg-white/10 text-emerald-200 px-2 py-0.5 rounded">
-                      Opsional
-                    </span>
-                  </div>
-                  <textarea
-                    id="step3HealthNoteInput"
-                    rows={2}
-                    value={step3HealthNote}
-                    onChange={(e) => setStep3HealthNote(e.target.value)}
-                    placeholder="Catatan Keluhan / Fokus Pijat (Contoh: Nyeri bahu kanan, cedera engkel ringan, hindari area pinggang)"
-                    className="w-full p-2.5 rounded-xl bg-white/95 border border-[#D4AF37]/60 text-stone-900 text-xs font-medium focus:outline-none focus:border-[#D4AF37]"
-                  />
-                  <p className="text-[10px] text-emerald-200/85 leading-snug">
-                    Catatan ini akan disimpan ke dalam data booking dan tampil pada Struk Digital serta Dashboard Admin / Terapis.
-                  </p>
                 </div>
               </div>
 
@@ -2825,41 +2474,18 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   b.status === 'Refund_Completed' ||
                   Boolean(b.refundRequest && b.status === 'Cancelled');
                 const remMs = Math.max(0, b.expiresAt - nowMs);
-
-                // Kondisi 1: Pesanan Pending Pembayaran yang dibatalkan langsung oleh pelanggan (1-Klik)
-                const isCancelledPending =
+                const isFailed =
                   !isPaid &&
                   !isRefundWaiting &&
                   !isRefundDone &&
-                  b.status === 'Cancelled' &&
-                  b.paymentStatus === 'Dibatalkan';
-
-                // Kondisi 2: Pesanan Pending Pembayaran yang waktu hitung mundurnya habis (00:00 / Auto-Cancel)
-                const isExpiredPending =
-                  !isPaid &&
-                  !isRefundWaiting &&
-                  !isRefundDone &&
-                  !isCancelledPending &&
-                  (b.paymentStatus === 'Dibatalkan (Waktu Habis / Kedaluwarsa)' ||
+                  (b.paymentStatus === 'Gagal' ||
                     b.paymentStatus === 'Kedaluwarsa' ||
-                    b.paymentStatus === 'Gagal' ||
                     remMs <= 0);
-
-                // Kondisi 3: Pesanan masih berstatus "Pending Pembayaran" aktif (menunggu transfer / QRIS belum dibayar)
-                const isPendingPayment =
-                  !isPaid &&
-                  !isRefundWaiting &&
-                  !isRefundDone &&
-                  !isCancelledPending &&
-                  !isExpiredPending &&
-                  (b.status === 'Pending_Payment' || b.paymentStatus === 'Pending') &&
-                  remMs > 0;
-
                 const isDone = b.status === 'Completed';
 
-                // Pesanan yang SUDAH LUNAS / TERKONFIRMASI yang dapat mengajukan pembatalan / refund
-                const isActivePaidBooking =
-                  isPaid && !isRefundWaiting && !isRefundDone && !isDone;
+                // Pesanan aktif yang dapat mengajukan pembatalan/refund
+                const isActiveBooking =
+                  !isRefundWaiting && !isRefundDone && !isDone && !isFailed;
                 const refundEligibility = checkBookingRefundEligibility(
                   b.date,
                   b.time,
@@ -2872,9 +2498,9 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     className={`bg-white p-4 rounded-2xl border shadow-sm space-y-3 animate-page-enter ${
                       isRefundWaiting
                         ? 'border-2 border-amber-400 bg-amber-50/20'
-                        : isRefundDone || isCancelledPending
+                        : isRefundDone
                         ? 'border-stone-200 bg-stone-50/70 opacity-90'
-                        : isExpiredPending
+                        : isFailed
                         ? 'border-2 border-red-300 bg-red-50/20'
                         : isPaid
                         ? 'border-stone-200/90'
@@ -2898,11 +2524,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                   : 'DIBATALKAN • Jadwal Tidak Terkunci'}
                               </span>
                             </span>
-                          ) : isCancelledPending ? (
-                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-stone-200 text-stone-800 border border-stone-400 inline-flex items-center gap-1">
-                              <i className="fa-solid fa-ban text-stone-700"></i>
-                              <span>DIBATALKAN • Slot Jadwal Dilepaskan</span>
-                            </span>
                           ) : isConfirmedAcc ? (
                             <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-400">
                               ✓ LUNAS • TERKONFIRMASI ADMIN
@@ -2915,14 +2536,13 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-400">
                               ✓ STATUS: LUNAS (Jam Terkunci)
                             </span>
-                          ) : isExpiredPending ? (
-                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-300 inline-flex items-center gap-1">
-                              <i className="fa-solid fa-hourglass-end text-red-600"></i>
-                              <span>Dibatalkan (Waktu Habis / Kedaluwarsa)</span>
+                          ) : isFailed ? (
+                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-300">
+                              ✕ STATUS: GAGAL (Waktu 20 Menit Habis)
                             </span>
                           ) : (
                             <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-400 animate-pulse">
-                              ⏳ PENDING PEMBAYARAN
+                              ⏳ STATUS: PENDING (Sisa Waktu {formatCountdown(remMs)})
                             </span>
                           )}
 
@@ -2940,85 +2560,45 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           <i className="fa-regular fa-calendar mr-1.5"></i>
                           {b.datePretty} • Jam <b>{b.time} WIB</b>
                         </p>
-                        {b.previousSchedule && (
-                          <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg inline-flex items-center gap-1">
-                            <i className="fa-solid fa-calendar-check text-[10px]"></i>
-                            <span>
-                              Reschedule dari: <s className="text-stone-400">{b.previousSchedule}</s>
-                            </span>
-                          </p>
-                        )}
                         <p className="text-xs text-emerald-900 font-bold">
                           Metode: {b.payMethod}
                           {b.vaNumber && !b.payMethod.includes('QRIS') ? ` (${b.vaNumber})` : ''}
                         </p>
-                        {b.healthNote && (
-                          <div className="bg-amber-50/80 border border-amber-200 rounded-xl px-2.5 py-1.5 text-[11px] text-stone-800 mt-1">
-                            <span className="font-black text-[#0B261C] block text-[10px]">
-                              🩺 Catatan Keluhan / Fokus Pijat:
-                            </span>
-                            <span className="font-semibold leading-snug">{b.healthNote}</span>
-                          </div>
-                        )}
                       </div>
                       <span className="font-black text-sm text-[#0B261C] whitespace-nowrap">
                         {formatRupiah(b.total)}
                       </span>
                     </div>
 
-                    {/* Keterangan jika pesanan Pending dibatalkan langsung oleh pelanggan */}
-                    {isCancelledPending && (
-                      <div className="bg-stone-100 border border-stone-300 rounded-xl p-2.5 text-[11px] text-stone-700 flex items-start gap-2">
-                        <i className="fa-solid fa-circle-check text-emerald-700 mt-0.5 flex-shrink-0"></i>
-                        <span>
-                          <b>Status: Dibatalkan.</b> Pesanan ini telah dibatalkan sebelum pembayaran
-                          dan slot jadwal <b>{b.time} WIB</b> telah dilepaskan kembali.
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Keterangan jika waktu hitung mundur habis (00:00) -> Auto-Cancel / Kedaluwarsa */}
-                    {isExpiredPending && (
+                    {/* Keterangan jika waktu 20 menit sudah berakhir (GAGAL) */}
+                    {isFailed && (
                       <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-[11px] text-red-800 flex items-start gap-2">
                         <i className="fa-solid fa-ban text-red-600 mt-0.5 flex-shrink-0"></i>
                         <span>
-                          <b>Dibatalkan (Waktu Habis / Kedaluwarsa).</b> Batas waktu hitung mundur
-                          pembayaran telah habis (00:00) dan slot jadwal <b>{b.time} WIB</b> telah
-                          dilepaskan secara otomatis. Silakan buat booking baru di menu Booking.
+                          <b>Batas waktu pembayaran 20 menit telah berakhir (GAGAL).</b> Anda tidak
+                          dapat melakukan pembayaran lagi pada pesanan ini. Silakan buat booking
+                          baru di menu Booking.
                         </span>
                       </div>
                     )}
 
-                    {/* Penghitung Waktu Mundur (Countdown Timer) "Sisa Waktu Pembayaran / Booking" saat Status Pending Pembayaran */}
-                    {isPendingPayment && (
-                      <div className="bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 border-2 border-[#D4AF37] rounded-2xl p-3 text-xs text-[#0B261C] flex items-center justify-between gap-2.5 shadow-2xs">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <div className="w-8 h-8 rounded-xl bg-[#0B261C] text-[#D4AF37] flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <i className="fa-solid fa-stopwatch animate-bounce text-xs"></i>
-                          </div>
-                          <div className="min-w-0">
-                            <span className="font-black text-[11px] uppercase tracking-wide text-[#0B261C] block">
-                              Sisa Waktu Pembayaran / Booking
-                            </span>
-                            <span className="text-[11px] text-stone-700 leading-snug block mt-0.5">
-                              Selesaikan pembayaran sebelum waktu habis (00:00) agar jadwal tidak
-                              otomatis dibatalkan.
-                            </span>
-                          </div>
-                        </div>
-                        <div className="bg-[#0B261C] text-[#D4AF37] border border-[#D4AF37] px-3 py-1.5 rounded-xl text-right flex-shrink-0 shadow-xs">
-                          <span className="text-[9px] font-bold text-emerald-200 block uppercase leading-none">
-                            Timer
-                          </span>
-                          <span className="font-mono font-black text-sm block mt-0.5">
-                            {formatCountdown(remMs)}
+                    {/* Keterangan jika masih Pending (< 20 Menit) */}
+                    {!isPaid && !isFailed && !isRefundWaiting && !isRefundDone && (
+                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-950 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <i className="fa-solid fa-stopwatch text-amber-700 animate-bounce"></i>
+                          <span>
+                            Selesaikan pembayaran sebelum <b>{formatCountdown(remMs)}</b> berakhir agar pesanan tidak gagal.
                           </span>
                         </div>
+                        <span className="font-mono font-black text-xs bg-[#0B261C] text-[#D4AF37] px-2.5 py-1 rounded-lg flex-shrink-0">
+                          {formatCountdown(remMs)}
+                        </span>
                       </div>
                     )}
 
                     {/* Keterangan jika sebelumnya pengajuan refund pernah ditolak Admin */}
-                    {b.refundRejectedReason && isActivePaidBooking && (
+                    {b.refundRejectedReason && isActiveBooking && (
                       <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-[11px] text-red-800 space-y-0.5">
                         <span className="font-black block">
                           <i className="fa-solid fa-circle-exclamation mr-1"></i>
@@ -3058,12 +2638,21 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           )}
                         </div>
                         <div className="flex flex-col sm:flex-row gap-2">
+                          <a
+                            href={buildCustomerToAdminRefundWaMessage(b)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="tactile-btn flex-1 min-h-[42px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs"
+                          >
+                            <i className="fa-brands fa-whatsapp text-base"></i>
+                            <span>Kirim Permintaan Refund ke WhatsApp Admin</span>
+                          </a>
                           <button
                             type="button"
                             onClick={() => handleOpenRefundModal(b)}
-                            className="tactile-btn w-full bg-white hover:bg-stone-100 text-stone-700 border border-amber-300 font-bold py-2 px-3 rounded-xl text-[11px]"
+                            className="tactile-btn bg-white hover:bg-stone-100 text-stone-700 border border-amber-300 font-bold py-2 px-3 rounded-xl text-[11px]"
                           >
-                            Ubah No. Rekening Tujuan Refund
+                            Ubah No. Rekening
                           </button>
                         </div>
                       </div>
@@ -3097,42 +2686,29 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       </div>
                     )}
 
-                    {/* Baris Notifikasi Otomatis WhatsApp, Lihat Struk / Bayar Pending & Batalkan / Ajukan Refund */}
+                    {/* Baris Tombol Utama: Kirim Bukti Booking ke WA Admin, Lihat Struk / Bayar Pending & Batalkan / Ajukan Refund */}
                     <div className="space-y-2 pt-2 border-t border-stone-100">
                       {isPaid && !isRefundWaiting && !isRefundDone && (
-                        <div className="bg-gradient-to-r from-[#0B261C] via-[#143d2d] to-[#0B261C] border border-[#D4AF37]/75 rounded-2xl p-3 text-left shadow-xs flex items-start gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-[#25D366]/20 border border-[#25D366]/50 text-[#25D366] flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <i className="fa-brands fa-whatsapp text-base"></i>
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block">
-                              Notifikasi Otomatis WhatsApp Resmi
-                            </span>
-                            <p className="text-[11px] text-emerald-50 font-medium leading-relaxed mt-0.5">
-                              Detail reservasi Anda telah dikirimkan secara otomatis ke nomor WhatsApp terdaftar. Mohon cek pesan masuk dari WhatsApp resmi Griya Ayu.
-                            </p>
-                          </div>
-                        </div>
+                        <a
+                          href={buildCustomerBookingWaToAdminMessage(b).url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="tactile-btn w-full min-h-[44px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-xs border border-emerald-500"
+                        >
+                          <i className="fa-brands fa-whatsapp text-base"></i>
+                          <span>Kirim Bukti Booking ke WhatsApp Admin</span>
+                        </a>
                       )}
 
                       <div className="flex flex-col sm:flex-row gap-2">
-                        {isExpiredPending ? (
+                        {isFailed ? (
                           <button
                             type="button"
                             disabled
                             className="flex-1 min-h-[44px] bg-stone-200 text-stone-500 border border-stone-300 font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 cursor-not-allowed opacity-85"
                           >
                             <i className="fa-solid fa-lock"></i>
-                            <span>Dibatalkan (Waktu Habis / Kedaluwarsa)</span>
-                          </button>
-                        ) : isCancelledPending ? (
-                          <button
-                            type="button"
-                            disabled
-                            className="flex-1 min-h-[44px] bg-stone-200 text-stone-600 border border-stone-300 font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 cursor-not-allowed opacity-85"
-                          >
-                            <i className="fa-solid fa-ban"></i>
-                            <span>Pesanan Telah Dibatalkan</span>
+                            <span>Waktu 20 Menit Habis — Tidak Bisa Bayar Lagi</span>
                           </button>
                         ) : (
                           <button
@@ -3153,20 +2729,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           </button>
                         )}
 
-                        {/* Kondisi Khusus Status "Pending Pembayaran": Tombol "Batalkan Pesanan" (1-Klik Konfirmasi Tanpa Form Rekening/Bukti Transfer) */}
-                        {isPendingPayment && (
-                          <button
-                            type="button"
-                            onClick={() => setPendingCancelModalOrder(b)}
-                            className="tactile-btn flex-1 min-h-[44px] bg-red-50 hover:bg-red-100 text-red-800 border-2 border-red-300 font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-xs transition"
-                          >
-                            <i className="fa-solid fa-xmark"></i>
-                            <span>Batalkan Pesanan</span>
-                          </button>
-                        )}
-
-                        {/* Alur Refund / Pembatalan Khusus untuk Pesanan yang Sudah Lunas / Terkonfirmasi */}
-                        {isActivePaidBooking && (
+                        {/* Tombol Batalkan Booking / Ajukan Refund pada Setiap Pesanan Aktif */}
+                        {isActiveBooking && (
                           <button
                             type="button"
                             disabled={!refundEligibility.canRefund}
@@ -3188,7 +2752,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             ></i>
                             <span>
                               {b.payMethodType === 'cash' ||
-                              b.payMethod.toLowerCase().includes('cash')
+                              b.payMethod.toLowerCase().includes('cash') ||
+                              b.paymentStatus === 'Pending'
                                 ? 'Batalkan Booking'
                                 : 'Batalkan & Ajukan Refund'}
                             </span>
@@ -3196,61 +2761,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         )}
                       </div>
 
-                      {/* Tombol Reschedule Mandiri (Hanya untuk Booking Confirmed / Lunas, Maks. 4 Jam Sebelum Jadwal Awal) */}
-                      {isActivePaidBooking && (() => {
-                        const rescheduleEligibility = checkBookingRescheduleEligibility(
-                          b.date,
-                          b.time,
-                          nowMs
-                        );
-                        return (
-                          <div className="space-y-1.5 pt-1">
-                            <button
-                              type="button"
-                              disabled={!rescheduleEligibility.canReschedule}
-                              onClick={() => {
-                                if (rescheduleEligibility.canReschedule) {
-                                  handleOpenRescheduleModal(b);
-                                }
-                              }}
-                              className={`tactile-btn w-full min-h-[42px] font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 border transition ${
-                                rescheduleEligibility.canReschedule
-                                  ? 'bg-amber-50 hover:bg-amber-100 text-[#0B261C] border-[#D4AF37] shadow-xs'
-                                  : 'bg-stone-100 text-stone-400 border-stone-300 cursor-not-allowed opacity-80'
-                              }`}
-                            >
-                              <i
-                                className={`fa-solid ${
-                                  rescheduleEligibility.canReschedule
-                                    ? 'fa-calendar-days text-amber-700'
-                                    : 'fa-lock'
-                                }`}
-                              ></i>
-                              <span>Ajukan Ganti Jadwal (Reschedule)</span>
-                            </button>
-                            <p className="text-[10px] text-stone-500 flex items-center justify-between px-1">
-                              <span>
-                                <i className="fa-regular fa-calendar-check mr-1 text-amber-700"></i>
-                                Batas reschedule mandiri: maks. 4 jam sebelum jadwal awal
-                              </span>
-                              <span
-                                className={`font-bold ${
-                                  rescheduleEligibility.canReschedule
-                                    ? 'text-emerald-800'
-                                    : 'text-red-600'
-                                }`}
-                              >
-                                {rescheduleEligibility.canReschedule
-                                  ? `Bisa ganti jadwal (${rescheduleEligibility.remainingLabel})`
-                                  : 'Lewat batas 4 jam'}
-                              </span>
-                            </p>
-                          </div>
-                        );
-                      })()}
-
-                      {/* Keterangan Batas Waktu 1 Jam Sebelum Jadwal SPA Dimulai (Khusus Pesanan Lunas/Terkonfirmasi) */}
-                      {isActivePaidBooking && !refundEligibility.canRefund && (
+                      {/* Keterangan Batas Waktu 1 Jam Sebelum Jadwal SPA Dimulai */}
+                      {isActiveBooking && !refundEligibility.canRefund && (
                         <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed flex items-start gap-1.5">
                           <i className="fa-solid fa-circle-exclamation mt-0.5 flex-shrink-0"></i>
                           <span>
@@ -3260,7 +2772,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         </p>
                       )}
 
-                      {isActivePaidBooking && refundEligibility.canRefund && (
+                      {isActiveBooking && refundEligibility.canRefund && (
                         <p className="text-[10px] text-stone-500 flex items-center justify-between px-1">
                           <span>
                             <i className="fa-regular fa-clock mr-1 text-emerald-700"></i>
@@ -3277,94 +2789,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               })}
             </div>
           )}
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* MODAL KONFIRMASI SEDERHANA BATALKAN PESANAN PENDING (1-KLIK)      */}
-      {/* ================================================================= */}
-      {pendingCancelModalOrder && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pendingCancelModalTitle"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fade"
-        >
-          <div className="bg-[#F9F6F0] w-full max-w-sm rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden animate-modal-pop">
-            {/* Header Modal Konfirmasi Batalkan Pesanan */}
-            <div className="bg-gradient-to-r from-[#0B261C] via-[#123829] to-[#0B261C] text-white p-4 border-b border-[#D4AF37]/60 flex justify-between items-center">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center flex-shrink-0">
-                  <i className="fa-solid fa-calendar-xmark text-sm"></i>
-                </div>
-                <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-[#D4AF37] block">
-                    Pending Pembayaran
-                  </span>
-                  <h3 id="pendingCancelModalTitle" className="text-sm font-black text-white">
-                    Konfirmasi Batalkan Pesanan
-                  </h3>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingCancelModalOrder(null)}
-                aria-label="Tutup Konfirmasi Pembatalan"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xs font-black"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3.5 text-xs">
-              {/* Ringkasan Singkat Pesanan Pending */}
-              <div className="bg-white p-3 rounded-2xl border border-stone-200/90 shadow-xs space-y-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-black text-stone-400 uppercase font-mono">
-                    #GA-{String(pendingCancelModalOrder.id).slice(-6)}
-                  </span>
-                  <span className="text-xs font-black text-[#0B261C]">
-                    {formatRupiah(pendingCancelModalOrder.total)}
-                  </span>
-                </div>
-                <p className="font-black text-[#0B261C] text-xs leading-snug">
-                  {pendingCancelModalOrder.items}
-                </p>
-                <p className="text-[11px] text-stone-600">
-                  📅 {pendingCancelModalOrder.datePretty} • Jam{' '}
-                  <b>{pendingCancelModalOrder.time} WIB</b>
-                </p>
-              </div>
-
-              {/* Pesan Konfirmasi Sederhana */}
-              <div className="bg-amber-50 border border-[#D4AF37]/70 rounded-2xl p-3.5 text-stone-800 leading-relaxed flex items-start gap-2.5">
-                <i className="fa-solid fa-circle-question text-amber-700 text-base mt-0.5 flex-shrink-0"></i>
-                <p className="font-bold text-xs text-[#0B261C] leading-relaxed">
-                  Apakah Anda yakin ingin membatalkan pesanan ini? Slot jadwal yang Anda pilih akan
-                  dilepaskan kembali.
-                </p>
-              </div>
-
-              {/* Tombol Pilihan: "Ya, Batalkan" dan "Kembali" */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPendingCancelModalOrder(null)}
-                  className="tactile-btn min-h-[44px] bg-stone-200 hover:bg-stone-300 text-stone-800 font-black py-2.5 px-4 rounded-2xl text-xs border border-stone-300 transition"
-                >
-                  Kembali
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmCancelPendingOrder}
-                  className="tactile-btn min-h-[44px] bg-red-600 hover:bg-red-700 text-white font-black py-2.5 px-4 rounded-2xl text-xs shadow-md border border-red-700 flex items-center justify-center gap-1.5 transition"
-                >
-                  <i className="fa-solid fa-check"></i>
-                  <span>Ya, Batalkan</span>
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -3653,223 +3077,6 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       )}
 
       {/* ================================================================= */}
-      {/* MODAL RESCHEDULE MANDIRI (GANTI TANGGAL & JAM TANPA BAYAR ULANG)  */}
-      {/* ================================================================= */}
-      {rescheduleModalOrder && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="rescheduleModalTitle"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fade overflow-y-auto"
-        >
-          <div className="bg-[#F9F6F0] w-full max-w-sm rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
-            <div className="bg-gradient-to-r from-[#0B261C] via-[#123829] to-[#0B261C] text-white p-4 border-b border-[#D4AF37]/60 flex justify-between items-center">
-              <div>
-                <span className="text-[9px] font-black uppercase tracking-widest bg-amber-400/20 text-[#D4AF37] px-2 py-0.5 rounded border border-[#D4AF37]/40">
-                  Reschedule Mandiri • Tanpa Biaya Tambahan
-                </span>
-                <h3 id="rescheduleModalTitle" className="text-sm font-black text-white mt-1">
-                  Ajukan Ganti Jadwal (Reschedule)
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRescheduleModalOrder(null)}
-                aria-label="Tutup Modal Reschedule"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xs font-black"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleSubmitRescheduleForm}
-              className="p-4 space-y-3.5 overflow-y-auto flex-1 text-xs"
-            >
-              {/* Info Pesanan Saat Ini */}
-              <div className="bg-white p-3 rounded-2xl border border-stone-200/90 shadow-xs space-y-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-black text-stone-400 uppercase">
-                    Kode Booking #GA-{String(rescheduleModalOrder.id).slice(-6)}
-                  </span>
-                  <span className="text-[10px] font-black bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full">
-                    Layanan & Pembayaran Tetap
-                  </span>
-                </div>
-                <p className="font-black text-[#0B261C] text-xs leading-snug">
-                  {rescheduleModalOrder.items}
-                </p>
-                <p className="text-[11px] text-stone-600">
-                  Jadwal Awal: <b>{rescheduleModalOrder.datePretty} • Jam {rescheduleModalOrder.time} WIB</b>
-                </p>
-              </div>
-
-              {/* 1. Pilih Tanggal Baru */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-black text-[#0B261C] block">
-                  1. Pilih Tanggal Baru:
-                </span>
-                <div className="flex gap-2 overflow-x-auto pb-1.5">
-                  {calendarDays
-                    .filter((d) => !d.isPast)
-                    .map((d) => {
-                      const isSelected = rescheduleDateIso === d.iso;
-                      return (
-                        <button
-                          key={d.iso}
-                          type="button"
-                          disabled={d.isHoliday}
-                          onClick={() => {
-                            if (d.isHoliday) return;
-                            setRescheduleDateIso(d.iso);
-                            setRescheduleDatePretty(d.pretty);
-                            setRescheduleTimeSlot(null);
-                            setRescheduleError('');
-                          }}
-                          className={`tactile-btn min-w-[66px] p-2 rounded-2xl border-2 flex flex-col items-center justify-center transition flex-shrink-0 ${
-                            d.isHoliday
-                              ? 'bg-red-50 text-red-400 border-red-200 cursor-not-allowed opacity-70'
-                              : isSelected
-                              ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-xs'
-                              : 'bg-white text-stone-800 border-stone-200 hover:border-emerald-700'
-                          }`}
-                        >
-                          <span
-                            className={`text-[10px] font-bold ${
-                              isSelected ? 'text-[#D4AF37]' : 'text-stone-500'
-                            }`}
-                          >
-                            {d.dayName}
-                          </span>
-                          <span className="text-sm font-black leading-tight mt-0.5">
-                            {d.dayNum}
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold ${
-                              isSelected ? 'text-emerald-200' : 'text-stone-500'
-                            }`}
-                          >
-                            {d.isHoliday ? 'Libur' : d.monthName}
-                          </span>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-
-              {/* 2. Pilih Jam Sesi Baru */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-black text-[#0B261C] block">
-                  2. Pilih Jam Sesi Baru ({rescheduleDatePretty}):
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {masterTimeSlots.map((slot) => {
-                    const isCurrentBookingSlot =
-                      rescheduleDateIso === rescheduleModalOrder.date &&
-                      slot.time === rescheduleModalOrder.time;
-                    const otherBookings = bookings.filter(
-                      (b) => b.id !== rescheduleModalOrder.id
-                    );
-                    const status = isSlotAvailable(
-                      slot.time,
-                      rescheduleDateIso,
-                      masterTimeSlots,
-                      otherBookings,
-                      nowMs
-                    );
-                    const isSelected = rescheduleTimeSlot === slot.time;
-
-                    if (isCurrentBookingSlot) {
-                      return (
-                        <button
-                          key={slot.time}
-                          type="button"
-                          disabled
-                          className="py-2.5 px-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-300 cursor-not-allowed flex flex-col items-center justify-center"
-                        >
-                          <span className="text-xs font-black">{slot.time}</span>
-                          <span className="text-[9px] font-bold">Jadwal Awal</span>
-                        </button>
-                      );
-                    }
-
-                    if (!status.available) {
-                      return (
-                        <button
-                          key={slot.time}
-                          type="button"
-                          disabled
-                          className="py-2.5 px-2 rounded-xl bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed flex flex-col items-center justify-center"
-                        >
-                          <span className="text-xs font-bold line-through">{slot.time}</span>
-                          <span className="text-[9px] font-bold">
-                            {status.reason === 'booked'
-                              ? 'Penuh'
-                              : status.reason === 'closed'
-                              ? 'Tutup'
-                              : 'Lewat'}
-                          </span>
-                        </button>
-                      );
-                    }
-
-                    return (
-                      <button
-                        key={slot.time}
-                        type="button"
-                        onClick={() => {
-                          setRescheduleTimeSlot(slot.time);
-                          setRescheduleError('');
-                        }}
-                        className={`tactile-btn py-2.5 px-2 rounded-xl border-2 flex flex-col items-center justify-center transition ${
-                          isSelected
-                            ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-xs'
-                            : 'bg-white text-[#0B261C] border-emerald-700/40 hover:border-emerald-800'
-                        }`}
-                      >
-                        <span className="text-xs font-black">{slot.time}</span>
-                        <span
-                          className={`text-[9px] font-extrabold ${
-                            isSelected ? 'text-[#D4AF37]' : 'text-emerald-700'
-                          }`}
-                        >
-                          {isSelected ? '✓ Dipilih' : 'Tersedia'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {rescheduleError && (
-                <div className="bg-red-50 border border-red-300 text-red-800 p-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5">
-                  <i className="fa-solid fa-triangle-exclamation text-red-600"></i>
-                  <span>{rescheduleError}</span>
-                </div>
-              )}
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setRescheduleModalOrder(null)}
-                  className="tactile-btn bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold py-3 px-4 rounded-2xl text-xs"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs shadow-md border border-amber-300 flex items-center justify-center gap-1.5"
-                >
-                  <i className="fa-solid fa-calendar-check"></i>
-                  <span>Simpan Jadwal Baru</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================= */}
       {/* TAB 3: BAR NOTIFIKASI PELANGGAN (PROMO GAMBAR+TEKS & UPDATE)      */}
       {/* ================================================================= */}
       {customerTab === 'notifications' && (
@@ -3997,115 +3204,68 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       {/* TAB 4: HALAMAN POIN PELANGGAN (TERHUBUNG KATALOG REWARD ADMIN)    */}
       {/* ================================================================= */}
       {customerTab === 'rewards' && (
-        <div className="p-3.5 space-y-3.5 flex-1 animate-page-enter">
-          {/* KARTU MEMBER DIGITAL ELEGAN (HERO LOYALTY CARD + SKEMA POIN RINGKAS) */}
-          <div className="bg-gradient-to-br from-[#0B261C] via-[#123d2d] to-[#081c14] text-white p-4 rounded-2xl border-2 border-[#D4AF37]/85 shadow-md relative overflow-hidden space-y-3">
-            {/* Baris Atas: Kiri Atas (Kartu Loyalitas Member) & Kanan Atas (Badge Saldo Poin) */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/60 flex items-center justify-center shrink-0 shadow-xs">
-                  <i className="fa-solid fa-crown text-[#D4AF37] text-sm"></i>
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[9px] font-extrabold uppercase tracking-widest text-emerald-200/80 block leading-none">
-                    Griya Ayu Exclusive
-                  </span>
-                  <h2 className="text-xs sm:text-sm font-black text-[#D4AF37] truncate leading-tight mt-0.5">
-                    {isEn ? 'Member Loyalty Card' : 'Kartu Loyalitas Member'}
-                  </h2>
-                </div>
-              </div>
-
-              <div className="bg-gradient-to-r from-[#D4AF37]/25 to-black/45 border border-[#D4AF37] px-3 py-1.5 rounded-xl shrink-0 shadow-xs flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-emerald-100 whitespace-nowrap">
-                  Saldo Poin:
-                </span>
-                <span className="text-sm sm:text-base font-black text-[#D4AF37] tabular-nums whitespace-nowrap">
-                  {currentUser.points} Poin
-                </span>
-              </div>
-            </div>
-
-            {/* Baris Tengah: Kiri Bawah (Nama & Tipe Member) & Kanan Bawah (Progress Bar Bonus Poin) */}
-            <div className="grid grid-cols-2 items-end gap-3 pt-2.5 border-t border-white/10">
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-black text-white truncate leading-tight">
-                  {currentUser.name}
-                </p>
-                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#D4AF37] bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-2 py-0.5 rounded-md mt-1">
-                  <i className="fa-solid fa-award text-[9px]"></i>
-                  <span>{currentUser.points >= 100 ? 'Member Prioritas' : 'Member Reguler'}</span>
-                </span>
-              </div>
-
-              <div className="text-right space-y-1">
-                <div className="w-full bg-black/40 h-1.5 rounded-full overflow-hidden border border-[#D4AF37]/35 ml-auto max-w-[155px]">
-                  <div
-                    className="bg-gradient-to-r from-[#D4AF37] to-amber-200 h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.min(100, Math.max(15, ((currentUser.points % 50) / 50) * 100))}%`,
-                    }}
-                  />
-                </div>
-                <p className="text-[10px] text-emerald-100/90 font-semibold leading-tight">
-                  Tingkatkan transaksi untuk bonus poin
-                </p>
-              </div>
-            </div>
-
-            {/* Bagian Skema Perolehan Poin (Grid 2x2 / 4 Pill Compact Semi-Transparan) */}
-            <div className="bg-white/[0.07] backdrop-blur-xs rounded-xl p-2.5 border border-[#D4AF37]/30 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
-                  <i className="fa-solid fa-chart-line text-[10px]"></i>
-                  <span>Skema Perolehan Poin Setiap Transaksi</span>
-                </span>
-                <span className="text-[9px] font-bold text-emerald-200/80 uppercase">
-                  Otomatis
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                <div className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-1.5">
-                  <span className="text-stone-100 font-semibold truncate">Layanan Rp 100rb</span>
-                  <span className="font-black text-[#D4AF37] whitespace-nowrap">+5 Poin</span>
-                </div>
-                <div className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-1.5">
-                  <span className="text-stone-100 font-semibold truncate">Layanan Rp 150rb</span>
-                  <span className="font-black text-[#D4AF37] whitespace-nowrap">+10 Poin</span>
-                </div>
-                <div className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-1.5">
-                  <span className="text-stone-100 font-semibold truncate">Layanan Rp 250rb</span>
-                  <span className="font-black text-[#D4AF37] whitespace-nowrap">+15 Poin</span>
-                </div>
-                <div className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-1.5">
-                  <span className="text-stone-100 font-semibold truncate">Layanan Rp 400rb</span>
-                  <span className="font-black text-[#D4AF37] whitespace-nowrap">+20 Poin</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Katalog Penukaran Hadiah dengan Sub-teks Rapi Tepat di Atas Daftar */}
-          <div className="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm space-y-3.5">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-[#0B261C] flex items-center gap-1.5">
-                  <i className="fa-solid fa-gift text-emerald-800"></i>
+        <div className="p-4 space-y-4 flex-1 animate-page-enter">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm space-y-4">
+            {/* Header Saldo Poin Pelanggan */}
+            <div className="flex justify-between items-start gap-3">
+              <div>
+                <h2 className="text-base font-black text-[#0B261C] flex items-center gap-2">
+                  <i className="fa-solid fa-crown text-amber-500"></i>
                   <span>
                     {isEn ? 'Loyalty Points & Rewards Catalog' : 'Katalog Penukaran Poin Member'}
                   </span>
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed mt-1">
+                  Kumpulkan poin dari setiap kedatangan terapi dan tukarkan langsung dengan{' '}
+                  <b>Reward / Hadiah Spesial</b> dari Griya Ayu di bawah ini.
+                </p>
+              </div>
+              <div className="bg-[#0B261C] text-[#D4AF37] px-3.5 py-2 rounded-2xl whitespace-nowrap border-2 border-[#D4AF37] shadow-sm text-right flex-shrink-0">
+                <span className="text-[10px] font-bold text-emerald-200 block uppercase leading-none">
+                  Saldo Poin Anda
+                </span>
+                <span className="text-sm sm:text-base font-black block mt-0.5">
+                  👑 {currentUser.points} Poin
+                </span>
+              </div>
+            </div>
+
+            {/* Panduan Perolehan Poin Setiap Transaksi */}
+            <div className="bg-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/50 space-y-2 shadow-xs">
+              <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] block">
+                📈 Skema Perolehan Poin Setiap Transaksi:
+              </span>
+              <div className="grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                <div className="bg-black/30 px-3 py-2 rounded-xl flex justify-between items-center border border-white/10">
+                  <span className="text-stone-200 font-semibold">Layanan Rp 100rb</span>
+                  <span className="font-black text-amber-300">+5 Poin</span>
+                </div>
+                <div className="bg-black/30 px-3 py-2 rounded-xl flex justify-between items-center border border-white/10">
+                  <span className="text-stone-200 font-semibold">Layanan Rp 150rb</span>
+                  <span className="font-black text-amber-300">+10 Poin</span>
+                </div>
+                <div className="bg-black/30 px-3 py-2 rounded-xl flex justify-between items-center border border-white/10">
+                  <span className="text-stone-200 font-semibold">Layanan Rp 250rb</span>
+                  <span className="font-black text-amber-300">+15 Poin</span>
+                </div>
+                <div className="bg-black/30 px-3 py-2 rounded-xl flex justify-between items-center border border-white/10">
+                  <span className="text-stone-200 font-semibold">Layanan Rp 400rb</span>
+                  <span className="font-black text-amber-300">+20 Poin</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Daftar Kartu Katalog Reward yang Dikelola Admin */}
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-[#0B261C] flex items-center gap-1.5">
+                  <i className="fa-solid fa-gift text-emerald-800"></i>
+                  <span>Daftar Hadiah &amp; Penawaran Poin Aktif</span>
                 </h3>
-                <span className="text-[11px] font-extrabold text-emerald-900 bg-emerald-100 px-2.5 py-1 rounded-lg shrink-0">
+                <span className="text-xs font-extrabold text-emerald-900 bg-emerald-100 px-2.5 py-1 rounded-lg">
                   {catalogPointRewards.length} Reward Tersedia
                 </span>
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Kumpulkan poin dari setiap kedatangan terapi dan tukarkan langsung dengan{' '}
-                <b className="text-[#0B261C]">Reward / Hadiah Spesial</b> dari Griya Ayu di bawah ini.
-              </p>
-            </div>
-
-            <div className="space-y-3">
 
               {catalogPointRewards.length === 0 ? (
                 <div className="bg-stone-50 border border-stone-200 rounded-2xl p-6 text-center space-y-1.5">

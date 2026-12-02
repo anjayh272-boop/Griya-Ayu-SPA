@@ -1,27 +1,18 @@
 import React, { useState } from 'react';
 import { User, BookingOrder, Language } from '../types/index.ts';
-import { INITIAL_USERS } from '../data/mockData.ts';
 import {
   formatRupiah,
   isVerifiedRevenueOrder,
   compressImageFileToDataUrl,
   loadCustomersPersistently,
   saveCustomersPersistently,
-  normalizePhoneDigits,
-  getValidMemberCustomers,
-  generateReadableRandomPassword,
-  sendPasswordResetWhatsApp,
   GRIYA_AYU_QRIS_MERCHANT,
   GRIYA_AYU_QRIS_NMID,
   GRIYA_AYU_ADDRESS,
   GRIYA_AYU_MAPS_URL,
   sendOtpWhatsApp,
 } from '../utils/spaLogic.ts';
-import {
-  updateCustomerPasswordInCloud,
-  updateCustomerPhoneInCloud,
-  fetchCustomerFromCloud,
-} from '../utils/cloudSync.ts';
+import { syncCustomerToCloud } from '../utils/cloudSync.ts';
 import { GriyaAyuLogo } from './GriyaAyuLogo.tsx';
 
 interface AccountPanelProps {
@@ -32,7 +23,7 @@ interface AccountPanelProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onUpdateUser: (updated: User) => void;
-  onUpdateCustomerAccount?: (updated: User, oldPhone?: string) => void;
+  onUpdateCustomerAccount?: (updated: User) => void;
   onViewReceipt: (order: BookingOrder) => void;
   onLogout: () => void;
   onShowToast: (title: string, message: string, waUrl?: string) => void;
@@ -81,19 +72,9 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   const [otpSending, setOtpSending] = useState(false);
   const [otpStatusMessage, setOtpStatusMessage] = useState('');
 
-  // Admin: Reset Customer Password Modal & Member Management State
-  const [memberSearchQuery, setMemberSearchQuery] = useState('');
-  const [resetTargetCustomer, setResetTargetCustomer] = useState<User | null>(null);
-  const [resetNewPassword, setResetNewPassword] = useState('');
-  const [showResetPassword, setShowResetPassword] = useState(false);
-  const [isSubmittingReset, setIsSubmittingReset] = useState(false);
-  const [resetFormError, setResetFormError] = useState('');
-
-  // Admin: Ganti Nomor WhatsApp Pelanggan (Nomor Hangus / Tidak Aktif) Modal State
-  const [editPhoneTargetCustomer, setEditPhoneTargetCustomer] = useState<User | null>(null);
-  const [newCustomerPhoneInput, setNewCustomerPhoneInput] = useState('');
-  const [isSubmittingPhoneChange, setIsSubmittingPhoneChange] = useState(false);
-  const [editPhoneFormError, setEditPhoneFormError] = useState('');
+  // Admin: Reset Customer Password State
+  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState('');
+  const [adminResetNewPass, setAdminResetNewPass] = useState('');
 
   // Handle Photo File Upload (DataURL terkompresi agar aman di localStorage)
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -252,228 +233,42 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
     setActiveSection('menu');
   };
 
-  const storedCustomers: User[] = React.useMemo(() => {
-    const rawList =
-      customers && customers.length > 0
-        ? customers
-        : loadCustomersPersistently(INITIAL_USERS);
-    return getValidMemberCustomers(rawList);
-  }, [customers, activeSection]);
-
-  const filteredMemberCustomers: User[] = React.useMemo(() => {
-    const q = memberSearchQuery.trim().toLowerCase();
-    if (!q) return storedCustomers;
-    return storedCustomers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
-        normalizePhoneDigits(c.phone).includes(q)
-    );
-  }, [storedCustomers, memberSearchQuery]);
-
-  // =========================================================================
-  // 1. HANDLER GANTI NOMOR WHATSAPP PELANGGAN (NOMOR HANGUS / TIDAK AKTIF)
-  // =========================================================================
-  const handleOpenEditPhoneModal = (member: User) => {
-    setEditPhoneTargetCustomer(member);
-    setNewCustomerPhoneInput('');
-    setEditPhoneFormError('');
-  };
-
-  const handleConfirmChangeCustomerPhone = async (e: React.FormEvent) => {
+  // Admin helper to reset a customer's password (synced globally to Cloud)
+  const handleAdminResetCustomerPass = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editPhoneTargetCustomer || isSubmittingPhoneChange) return;
-
-    const oldNormPhone = normalizePhoneDigits(editPhoneTargetCustomer.phone);
-    const newNormPhone = normalizePhoneDigits(newCustomerPhoneInput);
-
-    if (!newNormPhone || newNormPhone.length < 9) {
-      setEditPhoneFormError('Mohon masukkan Nomor WhatsApp baru yang valid (minimal 9 digit).');
-      return;
-    }
-
-    if (newNormPhone === oldNormPhone) {
-      setEditPhoneFormError('Nomor WhatsApp baru sama dengan nomor WhatsApp lama.');
-      return;
-    }
-
-    setIsSubmittingPhoneChange(true);
-    setEditPhoneFormError('');
-
-    try {
-      // Validasi: Pastikan nomor baru belum pernah digunakan oleh member lain maupun Admin
-      const isMainOrSecondaryAdmin =
-        newNormPhone === '087765573476' || newNormPhone === '081585921993';
-      const usedInLocal = storedCustomers.some(
-        (u) =>
-          normalizePhoneDigits(u.phone) === newNormPhone &&
-          normalizePhoneDigits(u.phone) !== oldNormPhone
-      );
-
-      let usedInCloud = false;
-      if (!usedInLocal && !isMainOrSecondaryAdmin) {
-        const cloudMatch = await fetchCustomerFromCloud(newNormPhone);
-        if (
-          cloudMatch &&
-          normalizePhoneDigits(cloudMatch.phone) !== oldNormPhone
-        ) {
-          usedInCloud = true;
-        }
-      }
-
-      if (usedInLocal || usedInCloud || isMainOrSecondaryAdmin) {
-        setEditPhoneFormError('Nomor WhatsApp baru sudah terdaftar pada akun lain');
-        setIsSubmittingPhoneChange(false);
-        return;
-      }
-
-      const baseList = [...storedCustomers];
-      const targetIdx = baseList.findIndex(
-        (u) => normalizePhoneDigits(u.phone) === oldNormPhone
-      );
-
-      if (targetIdx === -1) {
-        setEditPhoneFormError('Data member tidak ditemukan.');
-        setIsSubmittingPhoneChange(false);
-        return;
-      }
-
-      const existingMember = baseList[targetIdx];
-      // Perbarui nomor telepon pelanggan di database/state tanpa menghilangkan riwayat booking, status keanggotaan, maupun poin reward
-      const updatedCustomer: User = {
-        ...existingMember,
-        id: existingMember.id || oldNormPhone,
-        name: existingMember.name,
-        phone: newNormPhone,
-        pass: existingMember.pass,
-        points: existingMember.points,
-        role: existingMember.role === 'admin' ? 'admin' : existingMember.role || 'customer',
-        status: existingMember.status || 'active',
-        avatar: existingMember.avatar,
-      };
-
-      baseList[targetIdx] = updatedCustomer;
-      saveCustomersPersistently(baseList);
-      await updateCustomerPhoneInCloud(existingMember, oldNormPhone, newNormPhone);
-
-      if (onUpdateCustomerAccount) {
-        onUpdateCustomerAccount(updatedCustomer, oldNormPhone);
-      }
-
-      const memberName = updatedCustomer.name;
-      const memberPoints = updatedCustomer.points;
-      setEditPhoneTargetCustomer(null);
-      setNewCustomerPhoneInput('');
-      setEditPhoneFormError('');
-
+    if (!selectedCustomerPhone || adminResetNewPass.trim().length < 6) {
       onShowToast(
-        'Nomor WhatsApp Pelanggan Diperbarui! 📱✅',
-        `Nomor WhatsApp untuk member ${memberName} berhasil diubah dari ${oldNormPhone} menjadi ${newNormPhone}. Seluruh riwayat booking, status member aktif, dan saldo ${memberPoints} Poin tetap tersimpan utuh.`
+        'Data Belum Lengkap',
+        'Pilih pelanggan dan masukkan kata sandi baru minimal 6 karakter.'
       );
-    } finally {
-      setIsSubmittingPhoneChange(false);
-    }
-  };
-
-  // =========================================================================
-  // 2. HANDLER RESET KATA SANDI OLEH ADMIN + KIRIM OTOMATIS VIA WA GATEWAY
-  // =========================================================================
-  const handleOpenResetPasswordModal = (member: User) => {
-    setResetTargetCustomer(member);
-    setResetNewPassword('');
-    setShowResetPassword(false);
-    setResetFormError('');
-  };
-
-  const handleGenerateRandomPassword = () => {
-    const randomPass = generateReadableRandomPassword(7);
-    setResetNewPassword(randomPass);
-    setShowResetPassword(true);
-    setResetFormError('');
-  };
-
-  const handleConfirmResetCustomerPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetTargetCustomer || isSubmittingReset) return;
-
-    const cleanNewPass = resetNewPassword.trim();
-    if (cleanNewPass.length < 6) {
-      setResetFormError('Kata sandi baru minimal harus 6 karakter.');
       return;
     }
-
-    setIsSubmittingReset(true);
-    setResetFormError('');
-
-    try {
-      const targetNormPhone = normalizePhoneDigits(resetTargetCustomer.phone);
-      const baseList = [...storedCustomers];
-      const targetIdx = baseList.findIndex(
-        (u) => normalizePhoneDigits(u.phone) === targetNormPhone
-      );
-
-      if (targetIdx === -1) {
-        setResetFormError('Data member tidak ditemukan.');
-        setIsSubmittingReset(false);
-        return;
-      }
-
-      const existingMember = baseList[targetIdx];
-      // a. Update password member di database/state lokal maupun API cloud
+    const baseList =
+      customers && customers.length > 0 ? [...customers] : loadCustomersPersistently([]);
+    const idx = baseList.findIndex((u) => u.phone === selectedCustomerPhone);
+    if (idx !== -1) {
       const updatedCustomer: User = {
-        ...existingMember,
-        id: existingMember.id || targetNormPhone,
-        name: existingMember.name,
-        phone: existingMember.phone,
-        points: existingMember.points,
-        role: existingMember.role === 'admin' ? 'admin' : existingMember.role || 'customer',
-        status: existingMember.status || 'active',
-        avatar: existingMember.avatar,
-        pass: cleanNewPass,
+        ...baseList[idx],
+        pass: adminResetNewPass.trim(),
       };
-
-      baseList[targetIdx] = updatedCustomer;
+      baseList[idx] = updatedCustomer;
       saveCustomersPersistently(baseList);
-      await updateCustomerPasswordInCloud(existingMember, cleanNewPass);
-
+      await syncCustomerToCloud(updatedCustomer);
       if (onUpdateCustomerAccount) {
         onUpdateCustomerAccount(updatedCustomer);
       }
-
-      // b. Panggil WhatsApp Gateway menggunakan endpoint POST (/wa-api/api/send-message)
-      await sendPasswordResetWhatsApp(
-        updatedCustomer.name,
-        updatedCustomer.phone,
-        cleanNewPass
-      );
-
-      const rawDigits = updatedCustomer.phone.replace(/[^0-9]/g, '');
-      const waTarget = rawDigits.startsWith('0') ? '62' + rawDigits.slice(1) : rawDigits;
-      const waFallbackText =
-        'Halo Kak ' +
-        updatedCustomer.name +
-        '! 🌿\n\nKata sandi akun member Griya Ayu Sport Massage & SPA Anda telah berhasil direset oleh Admin.\n\nBerikut data login akun Anda:\n📱 Nomor WhatsApp: *' +
-        updatedCustomer.phone +
-        '*\n🔑 Kata Sandi Baru: *' +
-        cleanNewPass +
-        '*\n\nSilakan langsung login melalui: https://griyaayu.vercel.app\nDemi keamanan akun, Kakak dapat mengubah kata sandi ini kembali setelah berhasil masuk.\n\nSalam sehat selalu! 🙏✨';
-      const waFallbackUrl = `https://wa.me/${waTarget}?text=${encodeURIComponent(waFallbackText)}`;
-
-      // d. Tutup modal secara otomatis
-      setResetTargetCustomer(null);
-      setResetNewPassword('');
-      setShowResetPassword(false);
-
-      // c. Tampilkan toast/notifikasi berhasil di layar Admin
       onShowToast(
-        'Kata sandi berhasil direset dan telah dikirimkan ke WhatsApp pelanggan!',
-        `Kata sandi akun member ${updatedCustomer.name} (${updatedCustomer.phone}) telah diperbarui dan dikirim otomatis ke WhatsApp pelanggan.`,
-        waFallbackUrl
+        'Sandi Pelanggan Direset! ✅',
+        `Kata sandi untuk member ${updatedCustomer.name} (${updatedCustomer.phone}) berhasil diubah menjadi: ${adminResetNewPass.trim()}`
       );
-    } finally {
-      setIsSubmittingReset(false);
+      setAdminResetNewPass('');
     }
   };
+
+  const storedCustomers: User[] = React.useMemo(() => {
+    if (customers && customers.length > 0) return customers;
+    return loadCustomersPersistently([]);
+  }, [customers, activeSection]);
 
   const userTransactions = isAdmin
     ? bookings
@@ -629,147 +424,6 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           <i className="fa-solid fa-arrow-left"></i>
           <span>{isEn ? 'Back to Account Menu' : 'Kembali ke Menu Akun'}</span>
         </button>
-      )}
-
-      {/* ================================================================= */}
-      {/* MANAJEMEN PELANGGAN / DATA MEMBER (KHUSUS ADMIN)                  */}
-      {/* ================================================================= */}
-      {isAdmin && activeSection === 'menu' && (
-        <section
-          aria-label="Manajemen Pelanggan dan Data Member"
-          className="bg-white rounded-2xl border border-[#D4AF37]/80 shadow-xs overflow-hidden animate-page-enter"
-        >
-          {/* Header Ringkas: Judul "Data Member" & Badge "Total: X Akun" Sejajar */}
-          <div className="bg-gradient-to-r from-[#0B261C] via-[#123829] to-[#0B261C] text-white px-3.5 py-2.5 border-b border-[#D4AF37]/50 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center flex-shrink-0">
-                <i className="fa-solid fa-users text-xs"></i>
-              </div>
-              <h3 className="text-sm font-black text-[#D4AF37] truncate">
-                Data Member
-              </h3>
-            </div>
-
-            <span className="bg-[#D4AF37] text-[#0B261C] text-[11px] font-black px-2.5 py-0.5 rounded-full shadow-2xs whitespace-nowrap flex items-center gap-1 flex-shrink-0">
-              <i className="fa-solid fa-user-check text-[10px]"></i>
-              <span>Total: {storedCustomers.length} Akun</span>
-            </span>
-          </div>
-
-          <div className="p-3 space-y-2.5">
-            {/* Pencarian Member */}
-            <div className="relative">
-              <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs pointer-events-none"></i>
-              <input
-                type="text"
-                value={memberSearchQuery}
-                onChange={(e) => setMemberSearchQuery(e.target.value)}
-                placeholder="Cari nama pelanggan atau nomor WhatsApp..."
-                className="w-full pl-8 pr-8 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:border-[#1B4D3E] text-xs font-semibold text-gray-800 focus:outline-none"
-              />
-              {memberSearchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setMemberSearchQuery('')}
-                  aria-label="Bersihkan pencarian member"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 text-xs px-1"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
-            {/* Daftar Kartu Horizontal Pelanggan (Padat & Seragam) */}
-            {filteredMemberCustomers.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-center text-xs text-stone-500 font-bold">
-                Tidak ada data member yang cocok dengan pencarian &ldquo;{memberSearchQuery}&rdquo;.
-              </div>
-            ) : (
-              <div className="divide-y divide-stone-200/80 border border-stone-200 rounded-xl overflow-hidden bg-white max-h-[420px] overflow-y-auto">
-                {filteredMemberCustomers.map((member) => {
-                  const memberInitials = member.name
-                    .split(' ')
-                    .map((w) => w[0])
-                    .join('')
-                    .slice(0, 2)
-                    .toUpperCase();
-                  const memberOrdersCount = bookings.filter(
-                    (b) =>
-                      normalizePhoneDigits(b.wa) === normalizePhoneDigits(member.phone) &&
-                      b.status !== 'Cancelled'
-                  ).length;
-
-                  return (
-                    <div
-                      key={normalizePhoneDigits(member.phone)}
-                      className="p-3 bg-white hover:bg-emerald-50/30 transition flex items-center justify-between gap-2.5 flex-wrap sm:flex-nowrap"
-                    >
-                      {/* Kiri: Avatar w-10 h-10 + Kolom Info */}
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {member.avatar ? (
-                          <img
-                            src={member.avatar}
-                            alt={member.name}
-                            className="w-10 h-10 rounded-full object-cover border border-[#D4AF37] flex-shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-[#1B4D3E] text-[#D4AF37] font-black text-xs flex items-center justify-center border border-[#D4AF37] flex-shrink-0">
-                            {memberInitials}
-                          </div>
-                        )}
-
-                        <div className="flex flex-col min-w-0 flex-1">
-                          {/* Baris 1: Nama Pelanggan Lengkap + Badge Aktif */}
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-sm text-gray-800 leading-snug break-words">
-                              {member.name}
-                            </span>
-                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded leading-none flex-shrink-0">
-                              Aktif
-                            </span>
-                          </div>
-
-                          {/* Baris 2: Nomor WA + Info Ringkas Poin & Booking */}
-                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                            <span className="font-mono text-xs text-gray-500">
-                              {member.phone}
-                            </span>
-                            <span className="text-[11px] font-bold bg-amber-100/90 text-amber-900 border border-amber-300/80 px-1.5 py-0.5 rounded leading-none whitespace-nowrap">
-                              ⭐ {member.points} Poin • {memberOrdersCount}x Booking
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Kanan: Kelompok Tombol Aksi Ringkas */}
-                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditPhoneModal(member)}
-                          title="Ganti Nomor WhatsApp Pelanggan"
-                          className="tactile-btn border border-stone-300 hover:border-[#D4AF37] bg-white hover:bg-amber-50 text-gray-700 hover:text-[#1B4D3E] font-bold px-2.5 py-1 text-xs rounded-lg flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                        >
-                          <i className="fa-solid fa-pen text-[10px] text-amber-600"></i>
-                          <span>Ganti No.</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenResetPasswordModal(member)}
-                          title="Reset Kata Sandi & Kirim ke WhatsApp"
-                          className="tactile-btn bg-[#1B4D3E] hover:bg-[#0B261C] text-white font-bold px-2.5 py-1 text-xs rounded-lg flex items-center gap-1 whitespace-nowrap shadow-2xs cursor-pointer"
-                        >
-                          <i className="fa-solid fa-lock text-[10px] text-[#D4AF37]"></i>
-                          <span>Reset Sandi</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
       )}
 
       {/* ================================================================= */}
@@ -1253,46 +907,48 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                   </a>
                 </div>
               ) : (
-                /* Khusus Admin: Daftar Member & Tombol Ganti No. WA / Reset Kata Sandi */
-                <div className="space-y-2.5">
+                /* Khusus Admin: Form Bantu Ganti Kata Sandi Member Pelanggan */
+                <form onSubmit={handleAdminResetCustomerPass} className="space-y-2.5">
                   <p className="text-[11px] text-stone-600">
-                    <b>Manajemen Member ({storedCustomers.length} Member Aktif):</b>{' '}
-                    Pilih <b>Ganti No. WA</b> atau <b>Reset Kata Sandi</b> pada baris pelanggan di bawah ini:
+                    <b>Fitur Khusus Admin:</b> Pilih member pelanggan yang meminta bantuan ganti
+                    kata sandi:
                   </p>
-                  <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
-                    {storedCustomers.map((c) => (
-                      <div
-                        key={normalizePhoneDigits(c.phone)}
-                        className="p-2.5 bg-white flex items-center justify-between gap-2 flex-wrap"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-black text-[#0B261C] truncate">{c.name}</p>
-                          <p className="text-[11px] font-mono text-stone-600">
-                            {c.phone} • 👑 {c.points} Poin
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditPhoneModal(c)}
-                            className="tactile-btn bg-amber-50 text-[#1B4D3E] border border-[#D4AF37] font-black text-[10.5px] px-2 py-1.5 rounded-xl flex items-center gap-1"
-                          >
-                            <i className="fa-solid fa-pen-to-square text-[10px]"></i>
-                            <span>Ganti No. WA</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenResetPasswordModal(c)}
-                            className="tactile-btn bg-[#1B4D3E] text-[#D4AF37] border border-[#D4AF37] font-black text-[10.5px] px-2.5 py-1.5 rounded-xl flex items-center gap-1"
-                          >
-                            <i className="fa-solid fa-key text-[10px]"></i>
-                            <span>Reset Kata Sandi</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                  <div>
+                    <label className="text-[10px] font-black text-stone-700 uppercase block mb-1">
+                      Pilih Member Pelanggan
+                    </label>
+                    <select
+                      value={selectedCustomerPhone}
+                      onChange={(e) => setSelectedCustomerPhone(e.target.value)}
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold bg-white"
+                    >
+                      <option value="">-- Pilih Pelanggan --</option>
+                      {storedCustomers.map((c) => (
+                        <option key={c.phone} value={c.phone}>
+                          {c.name} ({c.phone})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-700 uppercase block mb-1">
+                      Setel Kata Sandi Baru Pelanggan
+                    </label>
+                    <input
+                      type="text"
+                      value={adminResetNewPass}
+                      onChange={(e) => setAdminResetNewPass(e.target.value)}
+                      placeholder="Masukkan sandi baru minimal 6 karakter..."
+                      className="w-full px-3 py-2 border border-stone-300 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs uppercase"
+                  >
+                    Simpan Sandi Baru Pelanggan
+                  </button>
+                </form>
               )}
             </div>
           )}
@@ -1581,332 +1237,6 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 <i className="fa-solid fa-circle-check text-emerald-700 text-base"></i>
               )}
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* MODAL 1: GANTI NOMOR WHATSAPP PELANGGAN (NOMOR HANGUS / NONAKTIF) */}
-      {/* ================================================================= */}
-      {isAdmin && editPhoneTargetCustomer && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-page-enter"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Modal Ganti Nomor WhatsApp Pelanggan"
-        >
-          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden flex flex-col">
-            {/* Header Modal (Hijau Zamrud #1B4D3E & Emas #D4AF37) */}
-            <div className="bg-gradient-to-r from-[#0B261C] via-[#1B4D3E] to-[#0B261C] text-white px-4 py-3.5 border-b border-[#D4AF37]/60 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center flex-shrink-0">
-                  <i className="fa-solid fa-mobile-screen-button text-xs"></i>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-black text-[#D4AF37] truncate">
-                    Ganti Nomor WhatsApp Pelanggan
-                  </h3>
-                  <p className="text-[10px] text-emerald-200 truncate">
-                    Perbarui nomor tanpa menghilangkan poin &amp; riwayat booking
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isSubmittingPhoneChange) {
-                    setEditPhoneTargetCustomer(null);
-                    setNewCustomerPhoneInput('');
-                    setEditPhoneFormError('');
-                  }
-                }}
-                disabled={isSubmittingPhoneChange}
-                className="text-stone-300 hover:text-white text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Body Form Modal Ganti Nomor WA */}
-            <form
-              onSubmit={handleConfirmChangeCustomerPhone}
-              className="p-4 space-y-3.5 text-xs"
-            >
-              {/* Info Pelanggan & Nomor WA Lama (Read-Only) */}
-              <div className="bg-gradient-to-br from-[#0B261C] via-[#1B4D3E] to-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/80 space-y-2.5 shadow-xs">
-                <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37]">
-                    Identitas Member Aktif
-                  </span>
-                  <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 px-2 py-0.5 rounded-full">
-                    👑 {editPhoneTargetCustomer.points} Poin Tersimpan
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <label className="text-[10px] font-bold text-emerald-200 uppercase block mb-0.5">
-                      Nama Pelanggan (Read-Only)
-                    </label>
-                    <input
-                      type="text"
-                      value={editPhoneTargetCustomer.name}
-                      readOnly
-                      disabled
-                      className="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/20 text-white font-black text-xs cursor-not-allowed"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-bold text-emerald-200 uppercase block mb-0.5">
-                      Nomor WhatsApp Lama (Read-Only)
-                    </label>
-                    <input
-                      type="text"
-                      value={editPhoneTargetCustomer.phone}
-                      readOnly
-                      disabled
-                      className="w-full px-3 py-2 rounded-xl bg-black/30 border border-white/20 text-[#D4AF37] font-mono font-black text-xs cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Input Nomor WhatsApp Baru */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="adminNewPhoneInput"
-                  className="font-black text-[#1B4D3E] text-xs block"
-                >
-                  Nomor WhatsApp Baru <span className="text-red-600">*</span>
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#1B4D3E] pointer-events-none">
-                    <i className="fa-brands fa-whatsapp text-sm"></i>
-                  </span>
-                  <input
-                    id="adminNewPhoneInput"
-                    type="tel"
-                    value={newCustomerPhoneInput}
-                    onChange={(e) => {
-                      setNewCustomerPhoneInput(e.target.value);
-                      setEditPhoneFormError('');
-                    }}
-                    placeholder="Contoh: 081234567890"
-                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-stone-50 border-2 border-stone-300 focus:border-[#1B4D3E] font-mono font-bold text-stone-900 text-xs sm:text-sm focus:outline-none"
-                    autoFocus
-                  />
-                </div>
-                <p className="text-[10px] text-stone-500 leading-relaxed">
-                  Riwayat booking, status keanggotaan, kata sandi, serta saldo{' '}
-                  <b>{editPhoneTargetCustomer.points} Poin</b> tidak akan hilang dan otomatis berpindah ke nomor baru ini.
-                </p>
-              </div>
-
-              {editPhoneFormError && (
-                <div className="bg-red-50 border border-red-300 text-red-800 p-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
-                  <i className="fa-solid fa-triangle-exclamation text-red-600"></i>
-                  <span>{editPhoneFormError}</span>
-                </div>
-              )}
-
-              {/* Tombol Aksi: Batal & Simpan Nomor Baru */}
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isSubmittingPhoneChange}
-                  onClick={() => {
-                    setEditPhoneTargetCustomer(null);
-                    setNewCustomerPhoneInput('');
-                    setEditPhoneFormError('');
-                  }}
-                  className="tactile-btn bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingPhoneChange}
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-4 rounded-xl text-xs border border-amber-300 shadow-md flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
-                >
-                  <i
-                    className={`fa-solid ${
-                      isSubmittingPhoneChange ? 'fa-spinner fa-spin' : 'fa-floppy-disk'
-                    }`}
-                  ></i>
-                  <span>
-                    {isSubmittingPhoneChange ? 'Menyimpan Nomor...' : 'Simpan Nomor Baru'}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* MODAL 2: RESET KATA SANDI PELANGGAN + KIRIM OTOMATIS VIA WA       */}
-      {/* ================================================================= */}
-      {isAdmin && resetTargetCustomer && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-page-enter"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Modal Reset Kata Sandi Pelanggan"
-        >
-          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden flex flex-col">
-            {/* Header Modal (Hijau Zamrud #1B4D3E & Emas #D4AF37) */}
-            <div className="bg-gradient-to-r from-[#0B261C] via-[#1B4D3E] to-[#0B261C] text-white px-4 py-3.5 border-b border-[#D4AF37]/60 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center flex-shrink-0">
-                  <i className="fa-solid fa-key text-xs"></i>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-black text-[#D4AF37] truncate">
-                    Reset Kata Sandi Pelanggan
-                  </h3>
-                  <p className="text-[10px] text-emerald-200 truncate">
-                    Perbarui sandi &amp; kirim otomatis ke WhatsApp pelanggan
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isSubmittingReset) {
-                    setResetTargetCustomer(null);
-                    setResetNewPassword('');
-                    setResetFormError('');
-                  }
-                }}
-                disabled={isSubmittingReset}
-                className="text-stone-300 hover:text-white text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Body Form Modal */}
-            <form onSubmit={handleConfirmResetCustomerPassword} className="p-4 space-y-3.5 text-xs">
-              {/* Info Ringkas Akun Pelanggan */}
-              <div className="bg-gradient-to-br from-[#0B261C] via-[#1B4D3E] to-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/80 space-y-2 shadow-xs">
-                <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37]">
-                    Informasi Akun Member
-                  </span>
-                  <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 px-2 py-0.5 rounded-full">
-                    ✓ Member Aktif ({resetTargetCustomer.points} Poin)
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-stone-300 font-medium">Nama Pelanggan:</span>
-                    <span className="font-black text-white text-right truncate">
-                      {resetTargetCustomer.name}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-stone-300 font-medium">Nomor WhatsApp Tujuan:</span>
-                    <span className="font-mono font-black text-[#D4AF37] text-right">
-                      <i className="fa-brands fa-whatsapp mr-1 text-emerald-400"></i>
-                      {resetTargetCustomer.phone}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Input Kata Sandi Baru + Tombol Intip & Buat Sandi Acak */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="adminResetPassInput"
-                    className="font-black text-[#1B4D3E] text-xs"
-                  >
-                    Kata Sandi Baru <span className="text-red-600">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGenerateRandomPassword}
-                    className="tactile-btn bg-amber-50 hover:bg-amber-100 text-[#1B4D3E] border border-[#D4AF37] font-black text-[11px] px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-2xs cursor-pointer"
-                  >
-                    <i className="fa-solid fa-wand-magic-sparkles text-amber-600"></i>
-                    <span>Buat Sandi Acak</span>
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <input
-                    id="adminResetPassInput"
-                    type={showResetPassword ? 'text' : 'password'}
-                    value={resetNewPassword}
-                    onChange={(e) => {
-                      setResetNewPassword(e.target.value);
-                      setResetFormError('');
-                    }}
-                    placeholder="Ketik kata sandi baru (min. 6 karakter)..."
-                    className="w-full pl-3.5 pr-11 py-2.5 rounded-xl bg-stone-50 border-2 border-stone-300 focus:border-[#1B4D3E] font-mono font-bold text-stone-900 text-xs sm:text-sm focus:outline-none"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowResetPassword((prev) => !prev)}
-                    aria-label={
-                      showResetPassword ? 'Sembunyikan Kata Sandi' : 'Lihat Kata Sandi'
-                    }
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-stone-500 hover:text-[#1B4D3E] hover:bg-stone-200/60 flex items-center justify-center transition"
-                  >
-                    <i
-                      className={`fa-solid ${
-                        showResetPassword ? 'fa-eye-slash' : 'fa-eye'
-                      } text-xs`}
-                    ></i>
-                  </button>
-                </div>
-                <p className="text-[10px] text-stone-500 leading-relaxed">
-                  Setelah disimpan, data login baru akan langsung dikirim otomatis ke WhatsApp{' '}
-                  <b>{resetTargetCustomer.phone}</b> melalui WhatsApp Gateway.
-                </p>
-              </div>
-
-              {resetFormError && (
-                <div className="bg-red-50 border border-red-300 text-red-800 p-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
-                  <i className="fa-solid fa-triangle-exclamation text-red-600"></i>
-                  <span>{resetFormError}</span>
-                </div>
-              )}
-
-              {/* Tombol Aksi: Batal & Simpan & Kirim ke WhatsApp */}
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isSubmittingReset}
-                  onClick={() => {
-                    setResetTargetCustomer(null);
-                    setResetNewPassword('');
-                    setResetFormError('');
-                  }}
-                  className="tactile-btn bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold py-2.5 px-4 rounded-xl text-xs cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReset}
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-4 rounded-xl text-xs border border-amber-300 shadow-md flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
-                >
-                  <i
-                    className={`fa-solid ${
-                      isSubmittingReset ? 'fa-spinner fa-spin' : 'fa-paper-plane'
-                    }`}
-                  ></i>
-                  <span>
-                    {isSubmittingReset
-                      ? 'Menyimpan & Mengirim WA...'
-                      : 'Simpan & Kirim ke WhatsApp'}
-                  </span>
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

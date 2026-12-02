@@ -12,7 +12,6 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase.ts';
 import {
   AppNotification,
   BookingOrder,
-  HomeServiceScheduleConfig,
   PointReward,
   ServiceItem,
   TimeSlot,
@@ -28,13 +27,11 @@ export const CLOUD_COLLECTIONS = {
 } as const;
 
 export const SETTINGS_DOC_ID = 'settings';
-export const HOME_SERVICE_DOC_ID = 'home_service_schedule';
 
 export interface GlobalSpaSettingsDoc {
   timeSlots?: TimeSlot[];
   closedWeekdays?: number[];
   closedSpecificDates?: string[];
-  homeServiceSchedule?: HomeServiceScheduleConfig;
   adminProfile?: User;
   pointRewards?: PointReward[];
   singleServices?: ServiceItem[];
@@ -54,13 +51,11 @@ function sanitizeCustomerPayload(user: User): User & { updatedAt: number } {
     user.avatar && user.avatar.length <= MAX_IMAGE_CHARS ? user.avatar : undefined;
 
   return stripUndefined({
-    id: user.id || cleanPhone || '0800000000',
     name: (user.name || 'Member Griya Ayu').trim().slice(0, 120) || 'Member Griya Ayu',
     phone: cleanPhone || '0800000000',
     pass: (user.pass || '123456').slice(0, 120),
     points: Math.max(0, Math.min(1_000_000, Number(user.points) || 0)),
-    role: user.role === 'admin' ? 'admin' : user.role || 'customer',
-    status: user.status || 'active',
+    role: user.role || 'customer',
     avatar,
     updatedAt: Date.now(),
   });
@@ -94,11 +89,6 @@ function sanitizeBookingPayload(order: BookingOrder): BookingOrder & { updatedAt
     total: Math.max(0, Math.min(100_000_000, Number(order.total) || 0)),
     paymentStatus: (order.paymentStatus || 'Pending').slice(0, 60) as BookingOrder['paymentStatus'],
     status: (order.status || 'Pending_Payment').slice(0, 40) as BookingOrder['status'],
-    healthNote: order.healthNote ? String(order.healthNote).trim().slice(0, 1000) : undefined,
-    rescheduledAt: order.rescheduledAt ? String(order.rescheduledAt).slice(0, 80) : undefined,
-    previousSchedule: order.previousSchedule
-      ? String(order.previousSchedule).slice(0, 120)
-      : undefined,
     paymentProofImage: safeProof,
     refundRequest: safeRefund,
     updatedAt: Date.now(),
@@ -132,7 +122,7 @@ export async function syncCustomerToCloud(user: User): Promise<void> {
   const path = `${CLOUD_COLLECTIONS.CUSTOMERS}/${docId}`;
   try {
     const payload = sanitizeCustomerPayload(user);
-    await setDoc(doc(db, CLOUD_COLLECTIONS.CUSTOMERS, docId), payload, { merge: true });
+    await setDoc(doc(db, CLOUD_COLLECTIONS.CUSTOMERS, docId), payload);
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.WRITE, path);
@@ -140,80 +130,6 @@ export async function syncCustomerToCloud(user: User): Promise<void> {
       // Non-fatal: tetap berjalan dengan cache lokal bila koneksi sedang terputus
     }
   }
-}
-
-/**
- * Update HANYA field kata sandi (pass) milik pelanggan tertentu di Firestore
- * tanpa membuat dokumen baru dan tanpa mengubah ID, nomor WA, poin, maupun status member.
- */
-export async function updateCustomerPasswordInCloud(
-  existingCustomer: User,
-  newPassword: string
-): Promise<User> {
-  const cleanPhone = normalizePhoneDigits(existingCustomer.phone);
-  const updatedCustomer: User = {
-    ...existingCustomer,
-    id: existingCustomer.id || cleanPhone,
-    phone: cleanPhone || existingCustomer.phone,
-    pass: newPassword.trim(),
-    role: existingCustomer.role === 'admin' ? 'admin' : existingCustomer.role || 'customer',
-    status: existingCustomer.status || 'active',
-  };
-  if (!cleanPhone || cleanPhone.length < 5) return updatedCustomer;
-  const path = `${CLOUD_COLLECTIONS.CUSTOMERS}/${cleanPhone}`;
-  try {
-    const payload = sanitizeCustomerPayload(updatedCustomer);
-    await setDoc(doc(db, CLOUD_COLLECTIONS.CUSTOMERS, cleanPhone), payload, { merge: true });
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    } catch {
-      // Non-fatal: tetap tersimpan di localStorage bila offline
-    }
-  }
-  return updatedCustomer;
-}
-
-/**
- * Perbarui nomor WhatsApp pelanggan di Firestore (ketika nomor lama hangus / tidak aktif)
- * tanpa menghilangkan poin loyalitas, status keanggotaan, maupun kata sandi,
- * serta hapus dokumen dengan kunci nomor lama agar tidak terjadi duplikasi akun.
- */
-export async function updateCustomerPhoneInCloud(
-  existingCustomer: User,
-  oldPhone: string,
-  newPhone: string
-): Promise<User> {
-  const cleanOldPhone = normalizePhoneDigits(oldPhone || existingCustomer.phone);
-  const cleanNewPhone = normalizePhoneDigits(newPhone);
-
-  const updatedCustomer: User = {
-    ...existingCustomer,
-    id: existingCustomer.id || cleanOldPhone || cleanNewPhone,
-    phone: cleanNewPhone,
-    points: existingCustomer.points,
-    role: existingCustomer.role === 'admin' ? 'admin' : existingCustomer.role || 'customer',
-    status: existingCustomer.status || 'active',
-  };
-
-  if (!cleanNewPhone || cleanNewPhone.length < 5) return updatedCustomer;
-
-  const newPath = `${CLOUD_COLLECTIONS.CUSTOMERS}/${cleanNewPhone}`;
-  try {
-    const payload = sanitizeCustomerPayload(updatedCustomer);
-    await setDoc(doc(db, CLOUD_COLLECTIONS.CUSTOMERS, cleanNewPhone), payload, { merge: true });
-
-    if (cleanOldPhone && cleanOldPhone !== cleanNewPhone) {
-      await deleteDoc(doc(db, CLOUD_COLLECTIONS.CUSTOMERS, cleanOldPhone));
-    }
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.WRITE, newPath);
-    } catch {
-      // Non-fatal: tetap tersimpan di localStorage bila offline
-    }
-  }
-  return updatedCustomer;
 }
 
 /**
@@ -364,15 +280,6 @@ export async function syncSpaSettingsToCloud(
     await setDoc(doc(db, CLOUD_COLLECTIONS.CONFIG, SETTINGS_DOC_ID), cleaned, {
       merge: true,
     });
-    if (partialSettings.homeServiceSchedule) {
-      const hsPayload = stripUndefined({
-        ...partialSettings.homeServiceSchedule,
-        updatedAt: new Date().toISOString(),
-      });
-      await setDoc(doc(db, CLOUD_COLLECTIONS.CONFIG, HOME_SERVICE_DOC_ID), hsPayload, {
-        merge: true,
-      });
-    }
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.WRITE, path);

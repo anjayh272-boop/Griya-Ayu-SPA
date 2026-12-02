@@ -1,13 +1,11 @@
 export type Language = 'id' | 'en';
 
 export interface User {
-  id?: string;
   name: string;
   phone: string;
   pass: string;
   points: number;
-  role?: 'customer' | 'member' | 'admin';
-  status?: 'active' | 'inactive';
+  role?: 'customer' | 'admin';
   avatar?: string;
 }
 
@@ -68,7 +66,6 @@ export interface RefundRequestInfo {
 
 export interface BookingOrder {
   id: number;
-  transactionNumber?: string; // e.g. "#GA-363858"
   customer: string;
   wa: string;
   items: string;
@@ -90,8 +87,6 @@ export interface BookingOrder {
     | 'Terkonfirmasi (ACC Admin)'
     | 'Gagal'
     | 'Kedaluwarsa'
-    | 'Dibatalkan'
-    | 'Dibatalkan (Waktu Habis / Kedaluwarsa)'
     | 'Menunggu Cek Refund Admin'
     | 'Refund Selesai / Dibatalkan';
   expiresAt: number; // epoch ms (createdAt + 20 minutes)
@@ -108,9 +103,6 @@ export interface BookingOrder {
   verifiedDateIso?: string;
   paymentProofImage?: string;
   paymentChannel?: string;
-  healthNote?: string;
-  rescheduledAt?: string;
-  previousSchedule?: string;
   refundRequest?: RefundRequestInfo;
   refundRejectedReason?: string;
 }
@@ -127,8 +119,7 @@ export interface AppNotification {
     | 'points_reward'
     | 'refund_requested'
     | 'refund_approved'
-    | 'refund_rejected'
-    | 'booking_rescheduled';
+    | 'refund_rejected';
   title: string;
   message: string;
   createdAt: string;
@@ -157,19 +148,3 @@ export interface TimeSlot {
   time: string;
   active: boolean;
 }
-
-export interface HomeServiceDaySchedule {
-  dayOfWeek: number; // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
-  dayName: string;
-  isOpen: boolean;
-  openTime: string; // HH:mm e.g. "09:00"
-  closeTime: string; // HH:mm e.g. "20:00"
-}
-
-export interface HomeServiceScheduleConfig {
-  enabled: boolean;
-  days: HomeServiceDaySchedule[];
-  slots: TimeSlot[];
-  updatedAt?: string;
-}
-

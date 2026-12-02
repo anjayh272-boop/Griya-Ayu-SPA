@@ -2,11 +2,12 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import scheduleStatusHandler from './api/schedule-status.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const VPS_WA_GATEWAY_URL = 'https://sauce-pichunter-pop-enlarge.trycloudflare.com/api/send-message';
+const VPS_WA_GATEWAY_URL = 'http://104.234.26.109:2219/api/send-message';
 const FONNTE_FALLBACK_TOKEN = 'f3iKmRXKoigZnWbLRGX4';
 
 async function startServer() {
@@ -91,10 +92,13 @@ async function startServer() {
   };
 
   // Endpoint proxy untuk kirim OTP & notifikasi WhatsApp ke VPS Gateway
-  app.post('/wa-api/api/send-message', handleWhatsAppProxy);
   app.post('/api/vps/send-message', handleWhatsAppProxy);
   app.post('/api/send-otp', handleWhatsAppProxy);
   app.post('/api/send-message', handleWhatsAppProxy);
+
+  // Endpoint publik status jadwal operasional & ketersediaan slot real-time
+  app.get('/api/schedule-status', scheduleStatusHandler);
+  app.options('/api/schedule-status', scheduleStatusHandler);
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
