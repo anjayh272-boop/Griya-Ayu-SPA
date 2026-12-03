@@ -3,6 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import scheduleStatusHandler from './api/schedule-status.js';
+import newBookingHandler from './api/new-booking.js';
+import upcomingBookingsHandler from './api/upcoming-bookings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,6 +101,14 @@ async function startServer() {
   // Endpoint publik status jadwal operasional & ketersediaan slot real-time
   app.get('/api/schedule-status', scheduleStatusHandler);
   app.options('/api/schedule-status', scheduleStatusHandler);
+
+  // Proxy otomatis kirim struk digital & alert admin ke Bot WA Gateway
+  app.post('/api/new-booking', newBookingHandler);
+  app.options('/api/new-booking', newBookingHandler);
+
+  // Endpoint publik daftar booking aktif hari ini untuk pengingat H-1 jam
+  app.get('/api/upcoming-bookings', upcomingBookingsHandler);
+  app.options('/api/upcoming-bookings', upcomingBookingsHandler);
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

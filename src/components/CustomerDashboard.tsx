@@ -10,6 +10,8 @@ import {
   ServiceGridCategory,
   PointReward,
   ServiceItem,
+  ServiceLocationAvailability,
+  HomePromoBanner,
 } from '../types/index.ts';
 import {
   calculateOrderPricing,
@@ -56,6 +58,8 @@ interface CustomerDashboardProps {
   packageServices?: ServiceItem[];
   closedWeekdays: number[];
   closedSpecificDates: string[];
+  serviceAvailability?: ServiceLocationAvailability;
+  homePromoBanner?: HomePromoBanner;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onUpdateUser: (updated: User) => void;
@@ -102,6 +106,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   packageServices,
   closedWeekdays,
   closedSpecificDates,
+  serviceAvailability,
+  homePromoBanner,
   language,
   onChangeLanguage,
   onUpdateUser,
@@ -117,8 +123,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 }) => {
   const isEn = language === 'en';
   const [customerTab, setCustomerTab] = useState<
-    'booking' | 'history' | 'notifications' | 'rewards' | 'account'
-  >('booking');
+    'home' | 'booking' | 'history' | 'notifications' | 'rewards' | 'account'
+  >('home');
 
   useEffect(() => {
     const handleOpenBookingFromNotif = () => {
@@ -145,6 +151,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
   const [serviceMode, setServiceMode] = useState<'single' | 'package'>('single');
   const [selectedGridCategory, setSelectedGridCategory] = useState<'all' | ServiceGridCategory>('all');
   const [showPriceListImages, setShowPriceListImages] = useState<boolean>(false);
+  const [serviceSearchQuery, setServiceSearchQuery] = useState<string>('');
   const [zoomedBrochure, setZoomedBrochure] = useState<{
     src: string;
     title: string;
@@ -349,6 +356,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
     }
     return days;
   }, [closedWeekdays, closedSpecificDates, todayIso]);
+
+  // Sinkronkan lokasi terapi (Studio vs Home Service) dengan jadwal yang diizinkan Admin
+  useEffect(() => {
+    if (!serviceAvailability) return;
+    const weekday = new Date(selectedDateIso + 'T00:00:00').getDay();
+    const studioOk =
+      serviceAvailability.studioEnabled && serviceAvailability.studioWeekdays.includes(weekday);
+    const homeOk =
+      serviceAvailability.homeServiceEnabled &&
+      serviceAvailability.homeServiceWeekdays.includes(weekday);
+    if (visitType === 'studio' && !studioOk && homeOk) {
+      setVisitType('home_service');
+    } else if (visitType === 'home_service' && !homeOk && studioOk) {
+      setVisitType('studio');
+    }
+  }, [selectedDateIso, serviceAvailability, visitType]);
 
   // Otomatis koreksi jika tanggal terpilih sudah lewat atau hari libur, serta reset jam jika sudah terlewat
   useEffect(() => {
@@ -696,64 +719,50 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       {/* ================================================================= */}
       {/* HEADER ATAS RINGKAS & JELAS                                       */}
       {/* ================================================================= */}
-      <header className="bg-gradient-to-b from-[#0B261C] via-[#0f3326] to-[#144533] text-white px-3.5 py-2.5 rounded-b-3xl shadow-md border-b border-[#D4AF37]/50">
+      <header className="bg-[#15803d] text-white px-4 py-3 rounded-b-2xl shadow-sm">
         <div className="flex justify-between items-center gap-2">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <GriyaAyuLogo size="sm" showBadge={false} floating={true} />
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <GriyaAyuLogo size="sm" showBadge={false} floating={false} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="font-brand text-sm sm:text-base font-bold tracking-wide text-[#D4AF37] whitespace-nowrap leading-tight">
-                  GRIYA AYU
+                <h1 className="text-sm sm:text-base font-bold tracking-tight text-white whitespace-nowrap leading-tight">
+                  Griya Ayu
                 </h1>
-                <span className="text-[9px] leading-none bg-[#D4AF37]/20 border border-[#D4AF37]/60 text-amber-300 px-1.5 py-0.5 rounded font-black whitespace-nowrap flex-shrink-0">
+                <span className="text-[9px] leading-none bg-white/15 border border-white/25 text-white px-1.5 py-0.5 rounded-md font-bold whitespace-nowrap flex-shrink-0">
                   AIFMO-P
                 </span>
               </div>
               <p className="text-[11px] text-emerald-100/90 font-medium truncate mt-0.5">
-                <i className="fa-solid fa-location-dot text-amber-400 mr-1"></i>
+                <i className="fa-solid fa-location-dot text-emerald-200 mr-1"></i>
                 Graha Cipta 5 Blok E7 No.3
               </p>
             </div>
           </div>
 
-          {/* Kanan Atas: Maps Cepat & Lonceng Notifikasi */}
+          {/* Kanan Atas: Maps Cepat */}
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <a
               href={GRIYA_AYU_MAPS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="tactile-btn bg-black/30 hover:bg-black/50 border border-[#D4AF37]/50 text-amber-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl flex items-center gap-1 whitespace-nowrap"
+              className="tactile-btn bg-white/12 hover:bg-white/20 border border-white/20 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 whitespace-nowrap"
             >
               <i className="fa-solid fa-map-location-dot text-xs"></i>
               <span>Maps</span>
             </a>
-
-            <button
-              type="button"
-              onClick={handleOpenNotifTab}
-              aria-label="Buka Bar Notifikasi Pelanggan"
-              className="tactile-btn relative w-9 h-9 rounded-xl bg-black/30 hover:bg-black/50 border border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center flex-shrink-0"
-            >
-              <i className="fa-solid fa-bell text-xs"></i>
-              {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center animate-pulse">
-                  {unreadNotifCount}
-                </span>
-              )}
-            </button>
           </div>
         </div>
 
         {/* Banner Peringatan Jika Ada Pembayaran yang Masih Pending (20 Menit) */}
         {pendingUserBookings.length > 0 && (
-          <div className="mt-2.5 bg-amber-400 text-[#0B261C] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2.5 shadow-sm border border-amber-200">
+          <div className="mt-2.5 bg-white text-stone-900 px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2.5 shadow-xs border border-[#DCE4DF]">
             <div className="flex items-center gap-2 min-w-0">
-              <i className="fa-solid fa-stopwatch text-base animate-bounce flex-shrink-0"></i>
+              <i className="fa-solid fa-stopwatch text-base text-stone-900 flex-shrink-0"></i>
               <div className="truncate">
-                <span className="text-xs font-black block leading-tight">
-                  ⏳ Menunggu Bayar ({formatCountdown(pendingUserBookings[0].expiresAt - nowMs)})
+                <span className="text-xs font-bold block leading-tight">
+                  Menunggu Bayar ({formatCountdown(pendingUserBookings[0].expiresAt - nowMs)})
                 </span>
-                <span className="text-xs font-bold block truncate">
+                <span className="text-[11px] text-stone-600 font-medium block truncate">
                   Jam {pendingUserBookings[0].time} WIB belum terkunci
                 </span>
               </div>
@@ -761,7 +770,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             <button
               type="button"
               onClick={() => onViewReceipt(pendingUserBookings[0])}
-              className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-xs font-black px-3 py-2 rounded-xl flex-shrink-0 shadow-xs"
+              className="tactile-btn bg-[#15803d] text-white text-xs font-bold px-3 py-1.5 rounded-lg flex-shrink-0"
             >
               Bayar
             </button>
@@ -770,21 +779,221 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       </header>
 
       {/* ================================================================= */}
+      {/* TAB 0: BERANDA / DASHBOARD UTAMA PELANGGAN                        */}
+      {/* ================================================================= */}
+      {customerTab === 'home' && (
+        <div className="p-4 space-y-4 animate-page-enter">
+          {/* Sapaan Pelanggan */}
+          <div>
+            <p className="text-sm font-semibold text-stone-600">
+              {isEn ? 'Hello,' : 'Halo,'}{' '}
+              <span className="font-bold text-stone-900">
+                {currentUser.name.split(' ')[0]}
+              </span>{' '}
+              👋
+            </p>
+            <h2 className="font-editorial text-2xl sm:text-[26px] font-black text-stone-900 leading-tight tracking-tight mt-0.5">
+              {isEn ? 'Find Your Perfect Therapy' : 'Temukan Terapi Terbaik Anda'}
+            </h2>
+          </div>
+
+          {/* Search Bar Cepat */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCustomerTab('booking');
+              setBookingStep(1);
+            }}
+            className="relative"
+          >
+            <i className="fa-solid fa-magnifying-glass text-sm text-stone-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              type="text"
+              value={serviceSearchQuery}
+              onChange={(e) => setServiceSearchQuery(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Search massage, cupping, or therapy...'
+                  : 'Cari layanan pijat, bekam, saraf kejepit...'
+              }
+              className="w-full bg-white border border-stone-200 focus:border-emerald-500 focus:outline-none rounded-full pl-10 pr-20 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 shadow-2xs"
+            />
+            <button
+              type="submit"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-full"
+            >
+              {isEn ? 'Search' : 'Cari'}
+            </button>
+          </form>
+
+          {/* Banner Promo Poin Member (Hijau Daun Segar & Bisa Diubah Admin) */}
+          <div className="bg-emerald-600 rounded-2xl p-4 sm:p-5 text-white shadow-sm flex items-center justify-between gap-3">
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/20 text-white px-2.5 py-0.5 rounded-full">
+                {homePromoBanner?.badge || (isEn ? 'Loyalty Promo' : 'Promo Poin Member')}
+              </span>
+              <h3 className="text-lg font-black leading-snug text-white">
+                {homePromoBanner?.title ||
+                  (isEn ? 'Free Extra Therapy From 30 Pts' : 'Gratis Terapi Mulai 30 Poin')}
+              </h3>
+              <p className="text-xs sm:text-sm text-emerald-50 leading-relaxed">
+                {homePromoBanner?.description ||
+                  (isEn
+                    ? 'Earn points on every booking & redeem for free sessions.'
+                    : 'Kumpulkan poin tiap booking, tukar wedang rempah hingga sesi terapi gratis.')}
+              </p>
+              <div className="flex items-center gap-3 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomerTab('booking');
+                    setBookingStep(1);
+                  }}
+                  className="tactile-btn inline-flex items-center gap-1.5 bg-white hover:bg-emerald-50 text-emerald-800 font-bold text-xs px-4 py-2 rounded-full shadow-xs"
+                >
+                  <span>{isEn ? 'Book Now' : 'Booking Sekarang'}</span>
+                  <i className="fa-solid fa-arrow-right text-[11px]"></i>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerTab('rewards')}
+                  className="text-xs font-bold text-emerald-50 hover:text-white underline"
+                >
+                  {isEn ? 'View Rewards' : 'Lihat Poin'}
+                </button>
+              </div>
+            </div>
+            <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center flex-shrink-0">
+              <i className="fa-solid fa-spa text-2xl text-emerald-50"></i>
+            </div>
+          </div>
+
+          {/* Layanan Populer */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-stone-900">
+                {isEn ? 'Our Services' : 'Layanan Populer'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerTab('booking');
+                  setBookingStep(1);
+                }}
+                className="text-xs sm:text-sm font-bold text-emerald-700 hover:underline flex items-center gap-1"
+              >
+                <span>{isEn ? 'See All' : 'Lihat Semua'}</span>
+                <i className="fa-solid fa-arrow-right text-[11px]"></i>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {activeSingleCatalog
+                .filter((item) => {
+                  const q = serviceSearchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    item.name.toLowerCase().includes(q) ||
+                    (item.desc || '').toLowerCase().includes(q)
+                  );
+                })
+                .slice(0, 4)
+                .map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      if (!chosenSingleIds.includes(s.id)) {
+                        setChosenSingleIds([s.id]);
+                      }
+                      setServiceMode('single');
+                      setCustomerTab('booking');
+                      setBookingStep(1);
+                    }}
+                    className="tactile-btn bg-white rounded-2xl border border-stone-200 hover:border-emerald-400 p-3.5 text-left space-y-2 shadow-2xs transition flex flex-col justify-between"
+                  >
+                    <div className="space-y-1.5">
+                      <span className="inline-block text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                        {s.duration}
+                      </span>
+                      <h4 className="text-sm font-extrabold text-stone-900 leading-snug line-clamp-2">
+                        {s.name}
+                      </h4>
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-sm font-black text-stone-900">
+                        {formatRupiah(s.price)}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-700">
+                        +{s.points} Poin
+                      </span>
+                    </div>
+                  </button>
+                ))}
+            </div>
+          </div>
+
+          {/* Jadwal Aktif Terdekat (Jika Ada) */}
+          {userBookings.filter((b) => isOrderLockedStatus(b) && b.status !== 'Completed').length >
+            0 && (
+            <div className="bg-white rounded-2xl border border-stone-200 p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  {isEn ? 'Upcoming Session' : 'Jadwal Terdekat'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCustomerTab('history')}
+                  className="text-[11px] font-bold text-stone-500 hover:text-stone-900"
+                >
+                  {isEn ? 'History →' : 'Riwayat →'}
+                </button>
+              </div>
+              {(() => {
+                const nextOrder = userBookings.find(
+                  (b) => isOrderLockedStatus(b) && b.status !== 'Completed'
+                )!;
+                return (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-stone-900 truncate">
+                        {nextOrder.items}
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-700">
+                        {nextOrder.datePretty} • Jam {nextOrder.time} WIB
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onViewReceipt(nextOrder)}
+                      className="tactile-btn bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
+                    >
+                      Struk
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
       {/* TAB 1: STEP-BY-STEP WIZARD BOOKING (3 LANGKAH BERTAHAP)           */}
       {/* ================================================================= */}
       {customerTab === 'booking' && (
         <div className="p-3.5 space-y-3 animate-page-enter">
-          {/* PROGRESS BAR WIZARD 3 LANGKAH RINGKAS & JELAS */}
-          <div className="bg-[#0B261C] p-1.5 rounded-2xl border border-[#D4AF37]/60 shadow-sm grid grid-cols-3 gap-1.5">
+          {/* PROGRESS BAR WIZARD 3 LANGKAH ALA TRAVELOKA */}
+          <div className="bg-white p-1.5 rounded-2xl border border-[#E2E8E4] shadow-xs grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => goToStep(1)}
-              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black transition ${
+              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 bookingStep === 1
-                  ? 'bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] shadow-xs'
+                  ? 'bg-[#15803d] text-white shadow-xs'
                   : bookingStep > 1
-                  ? 'bg-emerald-900/90 text-amber-300'
-                  : 'text-stone-300'
+                  ? 'bg-[#f0fdf4] text-stone-900'
+                  : 'text-[#6B7872] hover:bg-[#F4F7F5]'
               }`}
             >
               <span>{bookingStep > 1 ? '✓' : '1.'}</span>
@@ -794,12 +1003,12 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             <button
               type="button"
               onClick={() => handleGoToStep2()}
-              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black transition ${
+              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 bookingStep === 2
-                  ? 'bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] shadow-xs'
+                  ? 'bg-[#15803d] text-white shadow-xs'
                   : bookingStep > 2
-                  ? 'bg-emerald-900/90 text-amber-300'
-                  : 'text-stone-300'
+                  ? 'bg-[#f0fdf4] text-stone-900'
+                  : 'text-[#6B7872] hover:bg-[#F4F7F5]'
               }`}
             >
               <span>{bookingStep > 2 ? '✓' : '2.'}</span>
@@ -809,10 +1018,10 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             <button
               type="button"
               onClick={() => handleGoToStep3()}
-              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black transition ${
+              className={`tactile-btn py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 bookingStep === 3
-                  ? 'bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] shadow-xs'
-                  : 'text-stone-300'
+                  ? 'bg-[#123724] text-white shadow-xs'
+                  : 'text-[#6B7872] hover:bg-[#F4F7F5]'
               }`}
             >
               <span>3.</span>
@@ -828,25 +1037,25 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               {/* 1. GRID KATEGORI UTAMA (GRID ICON CARD 2 BARIS X 3 KOLOM RINGKAS) */}
               <div className="bg-white p-3 rounded-2xl shadow-xs border border-stone-200/90 space-y-2">
                 <div className="flex justify-between items-center gap-2">
-                  <h2 className="text-sm font-black text-[#0B261C]">
+                  <h2 className="text-sm font-black text-stone-900">
                     {isEn ? 'Treatment Categories' : 'Pilih Kategori Terapi'}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setShowPriceListImages(!showPriceListImages)}
-                    className="tactile-btn text-[11px] font-black bg-amber-50 hover:bg-amber-100 text-[#0B261C] px-2.5 py-1 rounded-xl border border-amber-300 flex items-center gap-1 flex-shrink-0"
+                    className="tactile-btn text-[11px] font-bold bg-[#EFF5F1] hover:bg-[#DCEADF] text-[#123724] px-2.5 py-1 rounded-xl border border-[#BAD4C2] flex items-center gap-1 flex-shrink-0 cursor-pointer"
                   >
-                    <i className="fa-solid fa-image text-amber-700"></i>
+                    <i className="fa-solid fa-image text-[#1D4930]"></i>
                     <span>{showPriceListImages ? 'Tutup Brosur' : 'Brosur Harga'}</span>
                   </button>
                 </div>
 
                 {/* Brosur Price List Resmi (Collapsible + Bisa Diklik & Zoom) */}
                 {showPriceListImages && (
-                  <div className="p-2.5 rounded-2xl bg-stone-900 text-white space-y-2 border border-[#D4AF37]/60 animate-page-enter">
-                    <div className="flex items-center justify-between gap-2 bg-white/10 px-2.5 py-1.5 rounded-xl border border-[#D4AF37]/30">
+                  <div className="p-2.5 rounded-2xl bg-stone-900 text-white space-y-2 border border-emerald-300 animate-page-enter">
+                    <div className="flex items-center justify-between gap-2 bg-white/10 px-2.5 py-1.5 rounded-xl border border-emerald-300">
                       <p className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
-                        <i className="fa-solid fa-magnifying-glass-plus text-[#D4AF37]"></i>
+                        <i className="fa-solid fa-magnifying-glass-plus text-emerald-200"></i>
                         <span>Klik gambar brosur untuk perbesar &amp; zoom agar mudah dibaca</span>
                       </p>
                     </div>
@@ -861,7 +1070,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           });
                           setBrochureZoomLevel(1.5);
                         }}
-                        className="tactile-btn group text-left space-y-1 bg-stone-800/90 hover:bg-stone-800 p-1.5 rounded-xl border border-[#D4AF37]/40 hover:border-[#D4AF37] transition focus:outline-none"
+                        className="tactile-btn group text-left space-y-1 bg-stone-800/90 hover:bg-stone-800 p-1.5 rounded-xl border border-emerald-300 hover:border-emerald-300 transition focus:outline-none"
                       >
                         <div className="relative overflow-hidden rounded-lg">
                           <img
@@ -869,7 +1078,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             alt="Price List Griya Ayu Sport Massage"
                             className="w-full rounded-lg object-cover group-hover:scale-105 transition duration-200"
                           />
-                          <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-[#D4AF37] text-[10px] font-black px-2 py-0.5 rounded-lg border border-[#D4AF37]/60 flex items-center gap-1 shadow">
+                          <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-emerald-200 text-[10px] font-black px-2 py-0.5 rounded-lg border border-emerald-300 flex items-center gap-1 shadow">
                             <i className="fa-solid fa-magnifying-glass-plus"></i>
                             <span>Perbesar</span>
                           </span>
@@ -889,7 +1098,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           });
                           setBrochureZoomLevel(1.5);
                         }}
-                        className="tactile-btn group text-left space-y-1 bg-stone-800/90 hover:bg-stone-800 p-1.5 rounded-xl border border-[#D4AF37]/40 hover:border-[#D4AF37] transition focus:outline-none"
+                        className="tactile-btn group text-left space-y-1 bg-stone-800/90 hover:bg-stone-800 p-1.5 rounded-xl border border-emerald-300 hover:border-emerald-300 transition focus:outline-none"
                       >
                         <div className="relative overflow-hidden rounded-lg">
                           <img
@@ -897,7 +1106,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             alt="Price List Griya Ayu Willness Massage"
                             className="w-full rounded-lg object-cover group-hover:scale-105 transition duration-200"
                           />
-                          <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-[#D4AF37] text-[10px] font-black px-2 py-0.5 rounded-lg border border-[#D4AF37]/60 flex items-center gap-1 shadow">
+                          <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-emerald-200 text-[10px] font-black px-2 py-0.5 rounded-lg border border-emerald-300 flex items-center gap-1 shadow">
                             <i className="fa-solid fa-magnifying-glass-plus"></i>
                             <span>Perbesar</span>
                           </span>
@@ -910,7 +1119,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   </div>
                 )}
 
-                {/* Grid 2 Baris x 3 Kolom Ikon Bulat Berwarna (Padat & Rapi) */}
+                {/* Grid 2 Baris x 3 Kolom Kategori Terapi (Palet Konsisten Hijau Tua & Putih) */}
                 <div className="grid grid-cols-3 gap-1.5">
                   {/* Kategori 1: Pijat Kebugaran */}
                   <button
@@ -920,16 +1129,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         selectedGridCategory === 'kebugaran' ? 'all' : 'kebugaran'
                       )
                     }
-                    className={`tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border ${
+                    className={`tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border cursor-pointer ${
                       selectedGridCategory === 'kebugaran'
-                        ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-500/25'
-                        : 'bg-stone-50/70 hover:bg-stone-100 border-stone-200/60'
+                        ? 'bg-[#EFF5F1] border-[#123724] ring-1 ring-[#123724]/20'
+                        : 'bg-[#F8FAF9] hover:bg-[#EFF5F1] border-[#E2E8E4]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-xs">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                        selectedGridCategory === 'kebugaran'
+                          ? 'bg-[#123724] text-white'
+                          : 'bg-[#EFF5F1] text-[#123724]'
+                      }`}
+                    >
                       <i className="fa-solid fa-hands-holding-circle text-sm"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
+                    <span className="text-xs font-bold text-[#18221C] leading-tight">
                       Pijat Kebugaran
                     </span>
                   </button>
@@ -942,17 +1157,23 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         selectedGridCategory === 'otot_cedera' ? 'all' : 'otot_cedera'
                       )
                     }
-                    className={`tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border ${
+                    className={`tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border cursor-pointer ${
                       selectedGridCategory === 'otot_cedera'
-                        ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-500/25'
-                        : 'bg-stone-50/70 hover:bg-stone-100 border-stone-200/60'
+                        ? 'bg-[#EFF5F1] border-[#123724] ring-1 ring-[#123724]/20'
+                        : 'bg-[#F8FAF9] hover:bg-[#EFF5F1] border-[#E2E8E4]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-400 to-red-500 text-white flex items-center justify-center shadow-xs">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                        selectedGridCategory === 'otot_cedera'
+                          ? 'bg-[#123724] text-white'
+                          : 'bg-[#EFF5F1] text-[#123724]'
+                      }`}
+                    >
                       <i className="fa-solid fa-person-running text-sm"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
-                      Terapi Otot & Cedera
+                    <span className="text-xs font-bold text-[#18221C] leading-tight">
+                      Terapi Otot &amp; Cedera
                     </span>
                   </button>
 
@@ -964,16 +1185,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         selectedGridCategory === 'spa_tubuh' ? 'all' : 'spa_tubuh'
                       )
                     }
-                    className={`tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border ${
+                    className={`tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border cursor-pointer ${
                       selectedGridCategory === 'spa_tubuh'
-                        ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/25'
-                        : 'bg-stone-50/70 hover:bg-stone-100 border-stone-200/60'
+                        ? 'bg-[#EFF5F1] border-[#123724] ring-1 ring-[#123724]/20'
+                        : 'bg-[#F8FAF9] hover:bg-[#EFF5F1] border-[#E2E8E4]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-xs">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                        selectedGridCategory === 'spa_tubuh'
+                          ? 'bg-[#123724] text-white'
+                          : 'bg-[#EFF5F1] text-[#123724]'
+                      }`}
+                    >
                       <i className="fa-solid fa-spa text-sm"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
+                    <span className="text-xs font-bold text-[#18221C] leading-tight">
                       Spa Perawatan Tubuh
                     </span>
                   </button>
@@ -986,16 +1213,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         selectedGridCategory === 'bekam' ? 'all' : 'bekam'
                       )
                     }
-                    className={`tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border ${
+                    className={`tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border cursor-pointer ${
                       selectedGridCategory === 'bekam'
-                        ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/25'
-                        : 'bg-stone-50/70 hover:bg-stone-100 border-stone-200/60'
+                        ? 'bg-[#EFF5F1] border-[#123724] ring-1 ring-[#123724]/20'
+                        : 'bg-[#F8FAF9] hover:bg-[#EFF5F1] border-[#E2E8E4]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-xs">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                        selectedGridCategory === 'bekam'
+                          ? 'bg-[#123724] text-white'
+                          : 'bg-[#EFF5F1] text-[#123724]'
+                      }`}
+                    >
                       <i className="fa-solid fa-heart-pulse text-sm"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
+                    <span className="text-xs font-bold text-[#18221C] leading-tight">
                       Terapi Bekam
                     </span>
                   </button>
@@ -1008,16 +1241,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         selectedGridCategory === 'khusus_wanita' ? 'all' : 'khusus_wanita'
                       )
                     }
-                    className={`tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border ${
+                    className={`tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border cursor-pointer ${
                       selectedGridCategory === 'khusus_wanita'
-                        ? 'bg-pink-50 border-pink-500 ring-2 ring-pink-500/25'
-                        : 'bg-stone-50/70 hover:bg-stone-100 border-stone-200/60'
+                        ? 'bg-[#EFF5F1] border-[#123724] ring-1 ring-[#123724]/20'
+                        : 'bg-[#F8FAF9] hover:bg-[#EFF5F1] border-[#E2E8E4]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 text-white flex items-center justify-center shadow-xs">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                        selectedGridCategory === 'khusus_wanita'
+                          ? 'bg-[#123724] text-white'
+                          : 'bg-[#EFF5F1] text-[#123724]'
+                      }`}
+                    >
                       <i className="fa-solid fa-venus text-sm"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
+                    <span className="text-xs font-bold text-[#18221C] leading-tight">
                       Khusus Wanita
                     </span>
                   </button>
@@ -1029,12 +1268,12 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="tactile-btn py-2 px-1 rounded-xl flex flex-col items-center text-center gap-1 transition border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80"
+                    className="tactile-btn py-2.5 px-1.5 rounded-xl flex flex-col items-center text-center gap-1.5 transition border border-[#BAD4C2] bg-[#EFF5F1] hover:bg-[#DCEADF]"
                   >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#25D366] to-[#128C7E] text-white flex items-center justify-center shadow-xs">
+                    <div className="w-9 h-9 rounded-xl bg-[#123724] text-white flex items-center justify-center">
                       <i className="fa-brands fa-whatsapp text-base"></i>
                     </div>
-                    <span className="text-[11px] font-extrabold text-[#0B261C] leading-tight">
+                    <span className="text-[11px] font-bold text-[#123724] leading-tight">
                       Tanya Admin WA
                     </span>
                   </a>
@@ -1045,7 +1284,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               <div className="bg-white p-3 rounded-2xl shadow-xs border border-stone-200/90 space-y-2.5">
                 {/* Bar Judul Kategori Aktif & Reset Semua Layanan */}
                 <div className="flex justify-between items-center gap-2">
-                  <h3 className="text-sm font-black text-[#0B261C] truncate">
+                  <h3 className="text-sm font-black text-stone-900 truncate">
                     {selectedGridCategory === 'all' && 'Daftar Layanan Terapi'}
                     {selectedGridCategory === 'kebugaran' && 'Pijat Kebugaran (👨👩)'}
                     {selectedGridCategory === 'otot_cedera' && 'Terapi Otot & Cedera'}
@@ -1079,7 +1318,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     onClick={() => setServiceMode('single')}
                     className={`tactile-btn flex-1 py-1.5 rounded-lg transition ${
                       serviceMode === 'single'
-                        ? 'bg-[#0B261C] text-[#D4AF37] shadow-2xs'
+                        ? 'bg-[#15803d] text-emerald-200 shadow-2xs'
                         : 'text-stone-600 hover:text-stone-900'
                     }`}
                   >
@@ -1090,7 +1329,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     onClick={() => setServiceMode('package')}
                     className={`tactile-btn flex-1 py-1.5 rounded-lg transition ${
                       serviceMode === 'package'
-                        ? 'bg-[#0B261C] text-[#D4AF37] shadow-2xs'
+                        ? 'bg-[#15803d] text-emerald-200 shadow-2xs'
                         : 'text-stone-600 hover:text-stone-900'
                     }`}
                   >
@@ -1102,8 +1341,17 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 {serviceMode === 'single' ? (
                   <div className="space-y-2">
                     {activeSingleCatalog.filter((item) => {
-                      if (selectedGridCategory === 'all') return true;
-                      return item.gridCategories?.includes(selectedGridCategory);
+                      const catMatch =
+                        selectedGridCategory === 'all' ||
+                        Boolean(item.gridCategories?.includes(selectedGridCategory));
+                      if (!catMatch) return false;
+                      const q = serviceSearchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        item.name.toLowerCase().includes(q) ||
+                        (item.desc || '').toLowerCase().includes(q) ||
+                        (item.tag || '').toLowerCase().includes(q)
+                      );
                     }).map((s) => {
                       const isSelected = chosenSingleIds.includes(s.id);
                       const isFemaleOnly = s.gender === 'female';
@@ -1125,7 +1373,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           key={s.id}
                           className={`w-full rounded-xl border transition overflow-hidden ${
                             isSelected
-                              ? 'border-2 border-[#0B261C] bg-emerald-50/90 shadow-2xs'
+                              ? 'border-2 border-[#15803d] bg-emerald-50/90 shadow-2xs'
                               : 'border-stone-200 bg-white hover:border-emerald-700/40'
                           }`}
                         >
@@ -1144,7 +1392,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               {/* Nama Layanan */}
-                              <h4 className="font-extrabold text-xs sm:text-sm text-[#0B261C] leading-snug">
+                              <h4 className="font-extrabold text-xs sm:text-sm text-stone-900 leading-snug">
                                 {s.name}
                               </h4>
 
@@ -1167,7 +1415,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                               </div>
 
                               {s.desc && (
-                                <p className="text-[11px] text-stone-500 leading-snug line-clamp-1">
+                                <p className="text-xs text-stone-500 leading-snug line-clamp-1">
                                   {s.desc}
                                 </p>
                               )}
@@ -1189,7 +1437,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                       e.stopPropagation();
                                       setOpenInjuryServiceId(s.id);
                                     }}
-                                    className="tactile-btn text-[10px] font-black text-[#0B261C] bg-white hover:bg-amber-50 border border-stone-300 px-2 py-0.5 rounded"
+                                    className="tactile-btn text-[10px] font-black text-stone-900 bg-white hover:bg-amber-50 border border-stone-300 px-2 py-0.5 rounded"
                                   >
                                     Ubah
                                   </button>
@@ -1211,14 +1459,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             <div
                               className={`px-3 py-2 rounded-xl border font-black text-xs flex items-center gap-1 flex-shrink-0 transition ${
                                 isSelected
-                                  ? 'bg-[#0B261C] border-[#0B261C] text-[#D4AF37] shadow-2xs'
-                                  : 'bg-stone-50 border-stone-300 text-[#0B261C]'
+                                  ? 'bg-[#15803d] border-[#15803d] text-emerald-200 shadow-2xs'
+                                  : 'bg-stone-50 border-stone-300 text-stone-900'
                               }`}
                             >
                               <i
                                 className={`fa-solid ${
                                   isSelected
-                                    ? 'fa-circle-check text-[#D4AF37]'
+                                    ? 'fa-circle-check text-emerald-200'
                                     : 'fa-plus text-stone-500'
                                 }`}
                               ></i>
@@ -1234,7 +1482,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             >
                               <div className="flex justify-between items-start gap-2">
                                 <div>
-                                  <p className="text-xs sm:text-sm font-black text-[#0B261C] flex items-center gap-1.5">
+                                  <p className="text-xs sm:text-sm font-black text-stone-900 flex items-center gap-1.5">
                                     <i className="fa-solid fa-person-running text-amber-600"></i>
                                     <span>
                                       {isEn
@@ -1262,14 +1510,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                       onClick={() => toggleInjurySpotForService(s.id, loc)}
                                       className={`tactile-btn text-xs font-extrabold px-3 py-2 rounded-xl border flex items-center gap-1.5 transition ${
                                         isLocActive
-                                          ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C] shadow-xs'
+                                          ? 'bg-[#15803d] text-emerald-200 border-[#15803d] shadow-xs'
                                           : 'bg-white text-stone-800 border-stone-300 hover:bg-stone-50'
                                       }`}
                                     >
                                       <i
                                         className={`fa-solid ${
                                           isLocActive
-                                            ? 'fa-square-check text-[#D4AF37]'
+                                            ? 'fa-square-check text-emerald-200'
                                             : 'fa-square text-stone-300'
                                         }`}
                                       ></i>
@@ -1300,7 +1548,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                     }
                                     setOpenInjuryServiceId(null);
                                   }}
-                                  className="tactile-btn bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black text-xs px-4 py-2 rounded-xl shadow-sm flex items-center gap-1.5 flex-shrink-0 border border-[#D4AF37]/60"
+                                  className="tactile-btn bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black text-xs px-4 py-2 rounded-xl shadow-sm flex items-center gap-1.5 flex-shrink-0 border border-emerald-300"
                                 >
                                   <i className="fa-solid fa-check"></i>
                                   <span>Selesai</span>
@@ -1316,8 +1564,17 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   /* Daftar Paket Hemat di Bawah Grid */
                   <div className="space-y-2.5">
                     {activePackageCatalog.filter((p) => {
-                      if (selectedGridCategory === 'all') return true;
-                      return p.gridCategories?.includes(selectedGridCategory);
+                      const catMatch =
+                        selectedGridCategory === 'all' ||
+                        Boolean(p.gridCategories?.includes(selectedGridCategory));
+                      if (!catMatch) return false;
+                      const q = serviceSearchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        p.name.toLowerCase().includes(q) ||
+                        (p.desc || '').toLowerCase().includes(q) ||
+                        (p.tag || '').toLowerCase().includes(q)
+                      );
                     }).map((p) => {
                       const isSelected = chosenPackageId === p.id;
                       const isFemaleOnly = p.gender === 'female';
@@ -1344,12 +1601,12 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           }}
                           className={`tactile-btn w-full p-3.5 rounded-2xl border-2 text-left cursor-pointer flex justify-between items-center gap-3 transition ${
                             isSelected
-                              ? 'border-[#0B261C] bg-amber-50/90 shadow-sm'
+                              ? 'border-[#15803d] bg-amber-50/90 shadow-sm'
                               : 'border-stone-200 bg-white hover:border-amber-400'
                           }`}
                         >
                           <div className="min-w-0 flex-1 space-y-1">
-                            <h4 className="font-extrabold text-sm sm:text-base text-[#0B261C] leading-snug">
+                            <h4 className="font-extrabold text-sm sm:text-base text-stone-900 leading-snug">
                               {p.name}
                             </h4>
 
@@ -1399,13 +1656,13 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           <div
                             className={`px-3.5 py-2.5 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center gap-1.5 flex-shrink-0 transition ${
                               isSelected
-                                ? 'bg-[#0B261C] border-[#0B261C] text-[#D4AF37] shadow-xs'
-                                : 'bg-stone-50 border-stone-300 text-[#0B261C]'
+                                ? 'bg-[#15803d] border-[#15803d] text-emerald-200 shadow-xs'
+                                : 'bg-stone-50 border-stone-300 text-stone-900'
                             }`}
                           >
                             <i
                               className={`fa-solid ${
-                                isSelected ? 'fa-circle-check text-[#D4AF37]' : 'fa-plus text-stone-500'
+                                isSelected ? 'fa-circle-check text-emerald-200' : 'fa-plus text-stone-500'
                               }`}
                             ></i>
                             <span>{isSelected ? 'Terpilih' : 'Pilih'}</span>
@@ -1427,7 +1684,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 >
                   {(serviceMode === 'single' && chosenSingleIds.length > 0) ||
                   (serviceMode === 'package' && Boolean(chosenPackageId)) ? (
-                    <div className="bg-[#0B261C]/95 backdrop-blur-md text-white p-3.5 rounded-2xl border-2 border-[#D4AF37] shadow-[0_12px_32px_rgba(0,0,0,0.45)] space-y-2.5">
+                    <div className="bg-[#15803d]/95 backdrop-blur-md text-white p-3.5 rounded-2xl border-2 border-emerald-300 shadow-[0_12px_32px_rgba(0,0,0,0.45)] space-y-2.5">
                       <div className="flex justify-between items-center gap-2">
                         <div className="min-w-0 flex-1 pr-2">
                           <span className="text-xs text-emerald-300 font-bold block">
@@ -1442,7 +1699,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           </p>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <span className="text-base font-black text-[#D4AF37] block">
+                          <span className="text-base font-black text-emerald-200 block">
                             {formatRupiah(pricing.subtotal)}
                           </span>
                           <span className="text-xs font-extrabold text-emerald-300">
@@ -1454,7 +1711,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       <button
                         type="button"
                         onClick={handleGoToStep2}
-                        className="tactile-btn gold-shimmer-card w-full min-h-[46px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition"
+                        className="tactile-btn w-full min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition"
                       >
                         <span>Lanjut Jadwal & Pembayaran</span>
                         <i className="fa-solid fa-arrow-right"></i>
@@ -1476,9 +1733,9 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           {bookingStep === 2 && (
             <div className="space-y-3 animate-page-enter">
               {/* Info Singkat Layanan Terpilih di Atas Langkah 2 */}
-              <div className="bg-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/50 shadow-sm flex justify-between items-center gap-3">
+              <div className="bg-[#15803d] text-white p-3.5 rounded-2xl border border-emerald-300 shadow-sm flex justify-between items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <span className="text-xs font-black text-[#D4AF37] block">
+                  <span className="text-xs font-black text-emerald-200 block">
                     Layanan Terpilih • {formatRupiah(pricing.subtotal)}
                   </span>
                   <p className="text-sm font-extrabold text-white truncate mt-0.5">
@@ -1488,64 +1745,94 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => goToStep(1)}
-                  className="tactile-btn bg-white/10 hover:bg-white/20 text-amber-300 border border-[#D4AF37]/40 text-xs font-black px-3 py-2 rounded-xl flex-shrink-0"
+                  className="tactile-btn bg-white/10 hover:bg-white/20 text-amber-300 border border-emerald-300 text-xs font-black px-3 py-2 rounded-xl flex-shrink-0"
                 >
                   Ubah
                 </button>
               </div>
 
-              {/* Opsi Lokasi Terapi: Studio vs Home Service */}
-              <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-2">
-                <h3 className="text-sm font-black text-[#0B261C]">
-                  Pilih Lokasi Terapi
-                </h3>
-                <div className="grid grid-cols-2 gap-2.5 text-sm font-black">
-                  <button
-                    type="button"
-                    onClick={() => setVisitType('studio')}
-                    className={`tactile-btn p-3 rounded-2xl border-2 text-left transition ${
-                      visitType === 'studio'
-                        ? 'border-[#0B261C] bg-emerald-50/90 text-[#0B261C] shadow-xs'
-                        : 'border-stone-200 bg-white text-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span>🏠 Di Studio</span>
-                      {visitType === 'studio' && (
-                        <i className="fa-solid fa-circle-check text-emerald-700"></i>
-                      )}
-                    </div>
-                    <span className="text-xs font-semibold text-stone-500 block mt-0.5 leading-snug">
-                      Graha Cipta 5 E7/3
-                    </span>
-                  </button>
+              {/* Opsi Lokasi Terapi: Studio vs Home Service (mengikuti pengaturan Admin) */}
+              {(() => {
+                const selectedWeekday = new Date(selectedDateIso + 'T00:00:00').getDay();
+                const studioAvail =
+                  (serviceAvailability?.studioEnabled ?? true) &&
+                  (serviceAvailability?.studioWeekdays ?? [0, 1, 2, 3, 4, 5, 6]).includes(
+                    selectedWeekday
+                  );
+                const homeAvail =
+                  (serviceAvailability?.homeServiceEnabled ?? true) &&
+                  (serviceAvailability?.homeServiceWeekdays ?? [0, 1, 2, 3, 4, 5, 6]).includes(
+                    selectedWeekday
+                  );
 
-                  <button
-                    type="button"
-                    onClick={() => setVisitType('home_service')}
-                    className={`tactile-btn p-3 rounded-2xl border-2 text-left transition ${
-                      visitType === 'home_service'
-                        ? 'border-[#0B261C] bg-amber-50/90 text-[#0B261C] shadow-xs'
-                        : 'border-stone-200 bg-white text-stone-600'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span>🚗 Home Service</span>
-                      {visitType === 'home_service' && (
-                        <i className="fa-solid fa-circle-check text-amber-600"></i>
-                      )}
+                return (
+                  <div className="bg-white p-3.5 rounded-2xl shadow-xs border border-[#E2E8E4] space-y-2.5">
+                    <h3 className="text-sm font-bold text-stone-900">
+                      Pilih Lokasi Terapi
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2.5 text-sm font-bold">
+                      <button
+                        type="button"
+                        disabled={!studioAvail}
+                        onClick={() => studioAvail && setVisitType('studio')}
+                        className={`tactile-btn p-3 rounded-2xl border text-left transition ${
+                          !studioAvail
+                            ? 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed opacity-70'
+                            : visitType === 'studio'
+                            ? 'border-[#15803d] bg-[#f0fdf4] text-stone-900 shadow-xs cursor-pointer'
+                            : 'border-[#E2E8E4] bg-white text-[#526059] hover:border-[#bbf7d0] cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>Di Studio</span>
+                          {!studioAvail ? (
+                            <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">
+                              Tutup
+                            </span>
+                          ) : visitType === 'studio' ? (
+                            <i className="fa-solid fa-circle-check text-stone-900"></i>
+                          ) : null}
+                        </div>
+                        <span className="text-[11px] font-medium text-[#6B7872] block mt-0.5 leading-snug">
+                          Graha Cipta 5 E7/3
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!homeAvail}
+                        onClick={() => homeAvail && setVisitType('home_service')}
+                        className={`tactile-btn p-3 rounded-2xl border text-left transition ${
+                          !homeAvail
+                            ? 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed opacity-70'
+                            : visitType === 'home_service'
+                            ? 'border-[#15803d] bg-[#f0fdf4] text-stone-900 shadow-xs cursor-pointer'
+                            : 'border-[#E2E8E4] bg-white text-[#526059] hover:border-[#bbf7d0] cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>Home Service</span>
+                          {!homeAvail ? (
+                            <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">
+                              Tutup
+                            </span>
+                          ) : visitType === 'home_service' ? (
+                            <i className="fa-solid fa-circle-check text-stone-900"></i>
+                          ) : null}
+                        </div>
+                        <span className="text-[11px] font-medium text-[#6B7872] block mt-0.5 leading-snug">
+                          + Biaya Perjalanan
+                        </span>
+                      </button>
                     </div>
-                    <span className="text-xs font-semibold text-amber-800 block mt-0.5 leading-snug">
-                      + Biaya Perjalanan
-                    </span>
-                  </button>
-                </div>
-              </div>
+                  </div>
+                );
+              })()}
 
               {/* BAGIAN A: KALENDER HORIZONTAL 30 HARI */}
               <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-2.5">
                 <div className="flex justify-between items-center gap-2">
-                  <h2 className="text-base font-black text-[#0B261C]">
+                  <h2 className="text-base font-black text-stone-900">
                     {isEn ? 'Select Date' : 'Pilih Tanggal'}
                   </h2>
                   <span className="text-xs font-black text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-xl">
@@ -1605,13 +1892,13 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         onClick={() => handleDateSelect(item.iso, item.pretty, false, false)}
                         className={`tactile-btn flex-shrink-0 w-15 py-2 rounded-2xl border-2 transition flex flex-col items-center justify-center ${
                           isSelected
-                            ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-sm'
+                            ? 'bg-[#15803d] text-white border-emerald-300 shadow-sm'
                             : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-emerald-600/40'
                         }`}
                       >
                         <span
                           className={`text-xs font-extrabold uppercase ${
-                            isSelected ? 'text-[#D4AF37]' : 'text-stone-500'
+                            isSelected ? 'text-emerald-200' : 'text-stone-500'
                           }`}
                         >
                           {item.dayName}
@@ -1623,7 +1910,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           <span
                             className={`text-[10px] font-black px-1.5 rounded uppercase ${
                               isSelected
-                                ? 'bg-[#D4AF37] text-[#0B261C]'
+                                ? 'bg-emerald-600 text-stone-900'
                                 : 'bg-emerald-100 text-emerald-900'
                             }`}
                           >
@@ -1647,7 +1934,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               {/* BAGIAN B: GRID SLOT JAM OPERASIONAL */}
               <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-3">
                 <div className="flex justify-between items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-black text-[#0B261C]">
+                  <h2 className="text-base font-black text-stone-900">
                     {isEn ? 'Select Session Time' : 'Pilih Jam Sesi'}
                   </h2>
                   <span className="bg-emerald-50 text-emerald-950 border border-emerald-200 px-2.5 py-1 rounded-xl text-xs font-black">
@@ -1731,14 +2018,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         onClick={() => setSelectedTimeSlot(slot.time)}
                         className={`tactile-btn py-3 px-2 rounded-2xl border-2 transition flex flex-col items-center justify-center ${
                           isSelected
-                            ? 'bg-[#0B261C] text-white border-[#D4AF37] shadow-sm'
-                            : 'bg-white text-[#0B261C] border-emerald-700/40 hover:border-emerald-800'
+                            ? 'bg-[#15803d] text-white border-emerald-300 shadow-sm'
+                            : 'bg-white text-stone-900 border-emerald-700/40 hover:border-emerald-800'
                         }`}
                       >
                         <span className="text-sm sm:text-base font-black">{slot.time}</span>
                         <span
                           className={`text-xs font-extrabold mt-0.5 ${
-                            isSelected ? 'text-[#D4AF37]' : 'text-emerald-700'
+                            isSelected ? 'text-emerald-200' : 'text-emerald-700'
                           }`}
                         >
                           {isSelected
@@ -1765,7 +2052,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   <div
                     className={`flex gap-2.5 ${
                       selectedTimeSlot
-                        ? 'bg-[#0B261C]/95 backdrop-blur-md p-2.5 rounded-2xl border-2 border-[#D4AF37] shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
+                        ? 'bg-[#15803d]/95 backdrop-blur-md p-2.5 rounded-2xl border-2 border-emerald-300 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
                         : ''
                     }`}
                   >
@@ -1781,7 +2068,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handleGoToStep3}
-                      className="tactile-btn gold-shimmer-card flex-1 min-h-[46px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2"
+                      className="tactile-btn flex-1 min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2"
                     >
                       <span>
                         {selectedTimeSlot
@@ -1802,10 +2089,10 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           {bookingStep === 3 && (
             <div className="space-y-4 animate-page-enter">
               {/* 1. Ringkasan Pesanan & Opsi Tukar Poin */}
-              <div className="bg-[#0B261C] text-white p-4 rounded-2xl shadow-md border border-[#D4AF37]/60 space-y-3.5">
+              <div className="bg-[#15803d] text-white p-4 rounded-2xl shadow-md border border-emerald-300 space-y-3.5">
                 <div className="flex justify-between items-center border-b border-white/15 pb-2.5">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200 block">
                       Langkah 3 dari 3 • Ringkasan & Poin
                     </span>
                     <h2 className="text-sm font-black text-white mt-0.5">
@@ -1815,7 +2102,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => goToStep(2)}
-                    className="tactile-btn bg-white/10 hover:bg-white/20 text-amber-300 border border-[#D4AF37]/40 text-[10px] font-black px-3 py-1.5 rounded-xl"
+                    className="tactile-btn bg-white/10 hover:bg-white/20 text-amber-300 border border-emerald-300 text-[10px] font-black px-3 py-1.5 rounded-xl"
                   >
                     ← Ubah Jadwal
                   </button>
@@ -1837,7 +2124,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-emerald-200">Tanggal & Jam:</span>
-                    <span className="font-black text-[#D4AF37]">
+                    <span className="font-black text-emerald-200">
                       {selectedDatePretty} • {selectedTimeSlot} WIB
                     </span>
                   </div>
@@ -1851,7 +2138,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="text-lg font-black text-[#D4AF37]">
+                      <span className="text-lg font-black text-emerald-200">
                         {formatRupiah(pricing.finalPrice)}
                       </span>
                     </div>
@@ -1862,7 +2149,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 <div>
                   <label
                     htmlFor="pointRewardSelector"
-                    className="text-xs font-black text-[#D4AF37] flex items-center gap-1.5 mb-1"
+                    className="text-xs font-black text-emerald-200 flex items-center gap-1.5 mb-1"
                   >
                     <i className="fa-solid fa-gift"></i>
                     <span>
@@ -1877,7 +2164,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     id="pointRewardSelector"
                     value={selectedRewardId}
                     onChange={(e) => setSelectedRewardId(e.target.value)}
-                    className="w-full bg-[#144533] border border-[#D4AF37]/50 text-white text-xs font-bold p-3 rounded-xl focus:outline-none"
+                    className="w-full bg-[#17422B] border border-emerald-300 text-white text-xs font-bold p-3 rounded-xl focus:outline-none"
                   >
                     {activePointRewardsWithNone.map((r) => {
                       const hasEnoughPoints = currentUser.points >= r.cost;
@@ -1897,7 +2184,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               </div>
 
               {/* 2. Pilihan Metode Pembayaran Dinamis (QRIS / Transfer Bank / Cash) */}
-              <div className="bg-white p-4 rounded-2xl shadow-md border-2 border-[#D4AF37] space-y-4">
+              <div className="bg-white p-4 rounded-2xl shadow-md border-2 border-emerald-300 space-y-4">
                 {/* Informasi Tersimpan Otomatis di Bar Riwayat */}
                 <div className="bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-[11px] text-emerald-950">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1909,7 +2196,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setCustomerTab('history')}
-                    className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-[10px] font-black px-2.5 py-1.5 rounded-lg flex-shrink-0"
+                    className="tactile-btn bg-[#15803d] text-emerald-200 text-[10px] font-black px-2.5 py-1.5 rounded-lg flex-shrink-0"
                   >
                     Buka Riwayat
                   </button>
@@ -1932,7 +2219,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-[#0B261C] px-3.5 py-2.5 rounded-2xl flex justify-between items-center shadow-xs animate-fade">
+                  <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-stone-900 px-3.5 py-2.5 rounded-2xl flex justify-between items-center shadow-xs animate-fade">
                     <div className="flex items-center gap-2.5">
                       <i className="fa-solid fa-stopwatch text-base animate-bounce"></i>
                       <div>
@@ -1944,7 +2231,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         </span>
                       </div>
                     </div>
-                    <span className="bg-[#0B261C] text-[#D4AF37] font-mono font-black text-sm px-3 py-1 rounded-xl border border-[#D4AF37]">
+                    <span className="bg-[#15803d] text-emerald-200 font-mono font-black text-sm px-3 py-1 rounded-xl border border-emerald-300">
                       {formatCountdown(step3RemainingMs)}
                     </span>
                   </div>
@@ -2019,13 +2306,13 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           }}
                           className={`tactile-btn py-2.5 px-2 rounded-2xl border-2 transition flex flex-col items-center justify-center gap-0.5 text-center ${
                             isActive
-                              ? 'bg-[#0B261C] text-[#D4AF37] border-[#D4AF37] shadow-sm'
+                              ? 'bg-[#15803d] text-emerald-200 border-emerald-300 shadow-sm'
                               : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
                           }`}
                         >
                           <i
                             className={`${m.icon} text-sm ${
-                              isActive ? 'text-[#D4AF37]' : 'text-[#0B261C]'
+                              isActive ? 'text-emerald-200' : 'text-stone-900'
                             }`}
                           ></i>
                           <span className="leading-tight mt-0.5">{m.label}</span>
@@ -2054,7 +2341,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             QRIS RESMI GRIYA AYU SPA
                           </span>
                         </div>
-                        <span className="text-[10px] font-black bg-white text-[#0B261C] px-2.5 py-0.5 rounded-full shadow-xs">
+                        <span className="text-[10px] font-black bg-white text-stone-900 px-2.5 py-0.5 rounded-full shadow-xs">
                           {formatRupiah(pricing.finalPrice)}
                         </span>
                       </div>
@@ -2076,7 +2363,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     {/* Kotak Informasi Detail QRIS Griya Ayu */}
                     <div className="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/90 space-y-2 text-xs">
                       <div className="flex justify-between items-center border-b border-stone-200 pb-2">
-                        <span className="font-black text-[#0B261C] flex items-center gap-1.5">
+                        <span className="font-black text-stone-900 flex items-center gap-1.5">
                           <i className="fa-solid fa-qrcode text-amber-600"></i>
                           <span>Detail QRIS Resmi Griya Ayu</span>
                         </span>
@@ -2088,7 +2375,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       <div className="space-y-1.5 text-[11px]">
                         <div className="flex justify-between items-center">
                           <span className="text-stone-500">Nama Merchant:</span>
-                          <span className="font-black text-[#0B261C] text-right">
+                          <span className="font-black text-stone-900 text-right">
                             {GRIYA_AYU_QRIS_MERCHANT}
                           </span>
                         </div>
@@ -2123,7 +2410,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                 onClick={() =>
                                   onCopyText(String(pricing.finalPrice), 'Nominal Pembayaran')
                                 }
-                                className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2.5 py-1 rounded-lg"
+                                className="text-[10px] font-black bg-[#15803d] text-emerald-200 px-2.5 py-1 rounded-lg"
                               >
                                 Salin Nominal
                               </button>
@@ -2137,16 +2424,16 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
                 {step3MethodType === 'bank_transfer' && (
                   <div key="tab-bank-transfer" className="space-y-3 animate-fade">
-                    <div className="bg-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/60 flex justify-between items-center">
+                    <div className="bg-[#15803d] text-white p-3.5 rounded-2xl border border-emerald-300 flex justify-between items-center">
                       <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200 block">
                           Transfer Rekening Resmi Griya Ayu
                         </span>
                         <p className="text-xs font-bold text-emerald-100 mt-0.5">
                           Silakan transfer ke salah satu rekening BCA / Mandiri di bawah ini:
                         </p>
                       </div>
-                      <i className="fa-solid fa-building-columns text-xl text-[#D4AF37]"></i>
+                      <i className="fa-solid fa-building-columns text-xl text-emerald-200"></i>
                     </div>
 
                     {/* Daftar Kartu Rekening BCA & Mandiri a.n. Griya Ayu / Rismawati */}
@@ -2154,22 +2441,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       {GRIYA_AYU_BANK_ACCOUNTS.map((acc) => (
                         <div
                           key={acc.id}
-                          className="bg-stone-50 p-3.5 rounded-2xl border-2 border-stone-200 hover:border-[#D4AF37] transition flex justify-between items-center gap-2 shadow-xs"
+                          className="bg-stone-50 p-3.5 rounded-2xl border-2 border-stone-200 hover:border-emerald-300 transition flex justify-between items-center gap-2 shadow-xs"
                         >
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2.5 py-0.5 rounded-md">
+                              <span className="text-[10px] font-black bg-[#15803d] text-emerald-200 px-2.5 py-0.5 rounded-md">
                                 {acc.bankName}
                               </span>
                               <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
                                 Resmi
                               </span>
                             </div>
-                            <p className="text-base font-black text-[#0B261C] font-mono tracking-wider mt-1.5">
+                            <p className="text-base font-black text-stone-900 font-mono tracking-wider mt-1.5">
                               {acc.accountNumberFormatted}
                             </p>
                             <p className="text-xs font-bold text-stone-600 mt-0.5">
-                              a.n. <b className="text-[#0B261C]">{acc.accountHolder}</b>
+                              a.n. <b className="text-stone-900">{acc.accountHolder}</b>
                             </p>
                           </div>
 
@@ -2182,7 +2469,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                                   `No. Rekening ${acc.bankName} (${acc.accountNumber})`
                                 )
                               }
-                              className="tactile-btn bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] text-xs font-black px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-xs flex-shrink-0 border border-[#D4AF37]/50"
+                              className="tactile-btn bg-[#15803d] hover:bg-emerald-950 text-emerald-200 text-xs font-black px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-xs flex-shrink-0 border border-emerald-300"
                             >
                               <i className="fa-regular fa-copy"></i>
                               <span>Salin No. Rek</span>
@@ -2198,7 +2485,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         <span className="text-stone-600 font-bold block text-[11px]">
                           Total Nominal yang Ditransfer:
                         </span>
-                        <span className="font-black text-base text-[#0B261C]">
+                        <span className="font-black text-base text-stone-900">
                           {formatRupiah(pricing.finalPrice)}
                         </span>
                       </div>
@@ -2208,7 +2495,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           onClick={() =>
                             onCopyText(String(pricing.finalPrice), 'Nominal Transfer')
                           }
-                          className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1.5"
+                          className="tactile-btn bg-[#15803d] text-emerald-200 text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1.5"
                         >
                           <i className="fa-regular fa-copy"></i>
                           <span>Salin Nominal</span>
@@ -2220,17 +2507,17 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
                 {step3MethodType === 'cash' && (
                   <div key="tab-cash" className="space-y-3 animate-fade">
-                    <div className="bg-amber-50/90 p-4 rounded-2xl border-2 border-[#D4AF37] space-y-3 shadow-xs">
+                    <div className="bg-amber-50/90 p-4 rounded-2xl border-2 border-emerald-300 space-y-3 shadow-xs">
                       <div className="flex items-start justify-between gap-2 border-b border-amber-200/80 pb-2.5">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-10 h-10 rounded-2xl bg-[#0B261C] text-[#D4AF37] flex items-center justify-center text-base flex-shrink-0 shadow-xs">
+                          <div className="w-10 h-10 rounded-2xl bg-[#15803d] text-emerald-200 flex items-center justify-center text-base flex-shrink-0 shadow-xs">
                             <i className="fa-solid fa-money-bill-wave"></i>
                           </div>
                           <div>
                             <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-900 text-amber-300 px-2 py-0.5 rounded-md inline-block">
                               Bayar Langsung Saat Kedatangan
                             </span>
-                            <h3 className="text-xs sm:text-sm font-black text-[#0B261C] mt-0.5">
+                            <h3 className="text-xs sm:text-sm font-black text-stone-900 mt-0.5">
                               Cash / Bayar di Tempat (Studio / Lokasi)
                             </h3>
                           </div>
@@ -2240,7 +2527,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       <div className="bg-white p-3 rounded-xl border border-amber-200 space-y-2 text-xs">
                         <div className="flex justify-between items-center">
                           <span className="text-stone-500">Tagihan Bayar di Tempat:</span>
-                          <span className="font-black text-sm text-[#0B261C]">
+                          <span className="font-black text-sm text-stone-900">
                             {formatRupiah(pricing.finalPrice)}
                           </span>
                         </div>
@@ -2252,7 +2539,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         </div>
                         <div className="flex justify-between items-start gap-2 pt-1 border-t border-stone-100">
                           <span className="text-stone-500 flex-shrink-0">Lokasi Pembayaran:</span>
-                          <span className="font-bold text-[#0B261C] text-right">
+                          <span className="font-bold text-stone-900 text-right">
                             {visitType === 'home_service'
                               ? 'Dibayarkan langsung ke Terapis saat tiba di lokasi Home Service'
                               : `Kasir Studio Griya Ayu (${GRIYA_AYU_ADDRESS})`}
@@ -2279,7 +2566,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-1.5">
                       <label
                         htmlFor="step3PaymentChannelSelect"
-                        className="text-xs font-black text-[#0B261C] flex items-center gap-1.5"
+                        className="text-xs font-black text-stone-900 flex items-center gap-1.5"
                       >
                         <i className="fa-solid fa-building-columns text-emerald-700"></i>
                         <span>
@@ -2290,7 +2577,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         id="step3PaymentChannelSelect"
                         value={step3PaymentChannel}
                         onChange={(e) => setStep3PaymentChannel(e.target.value)}
-                        className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] text-stone-900 text-xs font-bold p-2.5 rounded-xl focus:outline-none"
+                        className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] text-stone-900 text-xs font-bold p-2.5 rounded-xl focus:outline-none"
                       >
                         {(step3MethodType === 'qris'
                           ? QRIS_PAYMENT_CHANNELS
@@ -2307,7 +2594,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-black text-[#0B261C] flex items-center gap-1.5">
+                      <label className="text-xs font-black text-stone-900 flex items-center gap-1.5">
                         <i className="fa-solid fa-camera text-emerald-800"></i>
                         <span>Upload Struk Screenshot Pembayaran Online *</span>
                       </label>
@@ -2320,7 +2607,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       <b>{step3PaymentChannel}</b> untuk dicek keasliannya oleh Admin dan mengunci jadwal Anda.
                     </p>
 
-                    <label className="tactile-btn w-full min-h-[46px] bg-white hover:bg-stone-50 text-[#0B261C] border-2 border-[#0B261C]/20 rounded-xl px-3.5 py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+                    <label className="tactile-btn w-full min-h-[46px] bg-white hover:bg-stone-50 text-stone-900 border-2 border-[#15803d]/20 rounded-xl px-3.5 py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
                       <i className="fa-solid fa-cloud-arrow-up text-emerald-700 text-sm"></i>
                       <span>
                         {step3ProofImage
@@ -2382,7 +2669,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         : (step3MethodType === 'qris' || step3MethodType === 'bank_transfer') &&
                           !step3ProofImage
                         ? 'bg-stone-200 text-stone-500 border-stone-300 cursor-not-allowed'
-                        : 'gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] border-amber-200'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white border-amber-200'
                     }`}
                   >
                     <i
@@ -2429,7 +2716,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       {customerTab === 'history' && (
         <div className="p-4 space-y-3.5 flex-1 animate-page-enter">
           <div className="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm space-y-1.5">
-            <h2 className="text-sm font-black text-[#0B261C]">
+            <h2 className="text-sm font-black text-stone-900">
               {isEn
                 ? 'My Schedule & Payment Receipts'
                 : 'Jadwal Saya & Riwayat Booking'}
@@ -2453,7 +2740,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setCustomerTab('booking')}
-                className="tactile-btn gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-5 rounded-2xl text-xs shadow-sm mt-1"
+                className="tactile-btn bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-5 rounded-2xl text-xs shadow-sm mt-1"
               >
                 Buat Booking Sekarang
               </button>
@@ -2547,13 +2834,13 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           )}
 
                           {isDone && (
-                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-[#0B261C] text-[#D4AF37]">
+                            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-[#15803d] text-emerald-200">
                               +{b.ptsEarned} Poin Masuk
                             </span>
                           )}
                         </div>
 
-                        <h3 className="font-black text-xs sm:text-sm text-[#0B261C] leading-snug pt-0.5">
+                        <h3 className="font-black text-xs sm:text-sm text-stone-900 leading-snug pt-0.5">
                           {b.items}
                         </h3>
                         <p className="text-xs text-stone-500">
@@ -2565,7 +2852,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           {b.vaNumber && !b.payMethod.includes('QRIS') ? ` (${b.vaNumber})` : ''}
                         </p>
                       </div>
-                      <span className="font-black text-sm text-[#0B261C] whitespace-nowrap">
+                      <span className="font-black text-sm text-stone-900 whitespace-nowrap">
                         {formatRupiah(b.total)}
                       </span>
                     </div>
@@ -2591,7 +2878,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             Selesaikan pembayaran sebelum <b>{formatCountdown(remMs)}</b> berakhir agar pesanan tidak gagal.
                           </span>
                         </div>
-                        <span className="font-mono font-black text-xs bg-[#0B261C] text-[#D4AF37] px-2.5 py-1 rounded-lg flex-shrink-0">
+                        <span className="font-mono font-black text-xs bg-[#15803d] text-emerald-200 px-2.5 py-1 rounded-lg flex-shrink-0">
                           {formatCountdown(remMs)}
                         </span>
                       </div>
@@ -2630,7 +2917,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           {!b.refundRequest.isCashCancellation && b.refundRequest.bankName && (
                             <p>
                               <b>Rekening Tujuan Refund:</b> {b.refundRequest.bankName} •{' '}
-                              <span className="font-mono font-bold text-[#0B261C]">
+                              <span className="font-mono font-bold text-stone-900">
                                 {b.refundRequest.accountNumber}
                               </span>{' '}
                               (a.n. {b.refundRequest.accountHolder})
@@ -2716,8 +3003,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                             onClick={() => onViewReceipt(b)}
                             className={`tactile-btn flex-1 min-h-[44px] font-black py-2.5 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-xs ${
                               isPaid || isRefundWaiting || isRefundDone
-                                ? 'bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37]'
-                                : 'gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] border border-amber-300'
+                                ? 'bg-[#15803d] hover:bg-emerald-950 text-emerald-200'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white border border-amber-300'
                             }`}
                           >
                             <i className={`fa-solid ${isPaid ? 'fa-receipt' : 'fa-qrcode'}`}></i>
@@ -2802,11 +3089,11 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           aria-labelledby="refundModalTitle"
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fade overflow-y-auto"
         >
-          <div className="bg-[#F9F6F0] w-full max-w-sm rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+          <div className="bg-[#FAF7F2] w-full max-w-sm rounded-3xl border-2 border-emerald-300 shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
             {/* Header Modal Refund */}
-            <div className="bg-gradient-to-r from-[#0B261C] via-[#123829] to-[#0B261C] text-white p-4 border-b border-[#D4AF37]/60 flex justify-between items-center">
+            <div className="bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#15803d] text-white p-4 border-b border-emerald-300 flex justify-between items-center">
               <div>
-                <span className="text-[9px] font-black uppercase tracking-widest bg-amber-400/20 text-[#D4AF37] px-2 py-0.5 rounded border border-[#D4AF37]/40">
+                <span className="text-[9px] font-black uppercase tracking-widest bg-amber-400/20 text-emerald-200 px-2 py-0.5 rounded border border-emerald-300">
                   Verifikasi Admin Griya Ayu
                 </span>
                 <h3 id="refundModalTitle" className="text-sm font-black text-white mt-1">
@@ -2837,7 +3124,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     {formatRupiah(refundModalOrder.total)}
                   </span>
                 </div>
-                <p className="font-black text-[#0B261C] text-xs leading-snug">
+                <p className="font-black text-stone-900 text-xs leading-snug">
                   {refundModalOrder.items}
                 </p>
                 <p className="text-[11px] text-stone-600">
@@ -2852,7 +3139,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="refundReasonInput"
-                  className="text-xs font-black text-[#0B261C] block"
+                  className="text-xs font-black text-stone-900 block"
                 >
                   1. Alasan Pembatalan <span className="text-red-600">*</span>
                 </label>
@@ -2871,7 +3158,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       }}
                       className={`text-[10px] font-bold px-2.5 py-1 rounded-xl border transition ${
                         refundReason === preset
-                          ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                          ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                           : 'bg-white text-stone-700 border-stone-300 hover:border-stone-400'
                       }`}
                     >
@@ -2888,7 +3175,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     setRefundFormError('');
                   }}
                   placeholder="Tuliskan alasan pembatalan jadwal SPA Anda..."
-                  className="w-full p-2.5 rounded-xl bg-white border border-stone-300 text-stone-900 text-xs font-medium focus:outline-none focus:border-[#0B261C]"
+                  className="w-full p-2.5 rounded-xl bg-white border border-stone-300 text-stone-900 text-xs font-medium focus:outline-none focus:border-[#15803d]"
                 />
               </div>
 
@@ -2901,7 +3188,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 <>
                   {/* 2. Info Rekening / E-Wallet Tujuan Pengembalian Dana */}
                   <div className="bg-white p-3.5 rounded-2xl border border-stone-200/90 space-y-2.5 shadow-xs">
-                    <span className="text-xs font-black text-[#0B261C] block">
+                    <span className="text-xs font-black text-stone-900 block">
                       2. Rekening / E-Wallet Tujuan Refund <span className="text-red-600">*</span>
                     </span>
 
@@ -2918,7 +3205,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                               onClick={() => setRefundBankName(bName)}
                               className={`text-[10px] font-black px-2.5 py-1 rounded-lg border transition ${
                                 refundBankName === bName
-                                  ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                                  ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                                   : 'bg-stone-50 text-stone-700 border-stone-300'
                               }`}
                             >
@@ -2983,7 +3270,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   {/* 3. Lampiran Bukti Pembayaran Awal (Otomatis Terlampir / Opsional) */}
                   <div className="bg-white p-3.5 rounded-2xl border border-stone-200/90 space-y-2.5 shadow-xs">
                     <div className="flex justify-between items-center">
-                      <span className="text-xs font-black text-[#0B261C]">
+                      <span className="text-xs font-black text-stone-900">
                         3. Bukti Pembayaran Awal (Opsional)
                       </span>
                       <span className="text-[10px] font-bold text-emerald-800">
@@ -3025,10 +3312,10 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     ) : (
                       <label
                         htmlFor="refundProofFileInput"
-                        className="tactile-btn w-full min-h-[84px] border-2 border-dashed border-[#D4AF37] bg-amber-50/60 hover:bg-amber-50 rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-center"
+                        className="tactile-btn w-full min-h-[84px] border-2 border-dashed border-emerald-300 bg-amber-50/60 hover:bg-amber-50 rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-center"
                       >
-                        <i className="fa-solid fa-cloud-arrow-up text-xl text-[#0B261C]"></i>
-                        <span className="font-black text-[#0B261C] text-xs">
+                        <i className="fa-solid fa-cloud-arrow-up text-xl text-stone-900"></i>
+                        <span className="font-black text-stone-900 text-xs">
                           Klik untuk Upload Screenshot Bukti TF / QRIS
                         </span>
                         <span className="text-[10px] text-stone-500">
@@ -3065,7 +3352,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs shadow-md border border-amber-300 flex items-center justify-center gap-1.5"
+                  className="tactile-btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-4 rounded-2xl text-xs shadow-md border border-amber-300 flex items-center justify-center gap-1.5"
                 >
                   <i className="fa-solid fa-paper-plane"></i>
                   <span>Kirim Pengajuan Refund ke Admin</span>
@@ -3083,7 +3370,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         <div className="p-4 space-y-3.5 flex-1 animate-page-enter">
           <div className="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm flex justify-between items-center gap-2">
             <div>
-              <h2 className="text-sm font-black text-[#0B261C] flex items-center gap-1.5">
+              <h2 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
                 <i className="fa-solid fa-bell text-amber-500"></i>
                 <span>
                   {isEn
@@ -3113,7 +3400,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     key={n.id}
                     className={`rounded-2xl overflow-hidden border shadow-sm transition ${
                       isPromo
-                        ? 'bg-gradient-to-b from-amber-50/90 to-white border-2 border-[#D4AF37]'
+                        ? 'bg-gradient-to-b from-amber-50/90 to-white border-2 border-emerald-300'
                         : 'bg-white border-stone-200/90'
                     }`}
                   >
@@ -3124,11 +3411,11 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           alt={n.title}
                           className="w-full h-full object-cover"
                         />
-                        <div className="absolute top-2.5 left-2.5 bg-[#0B261C]/90 text-[#D4AF37] text-[10px] font-black px-3 py-1 rounded-full border border-[#D4AF37]">
+                        <div className="absolute top-2.5 left-2.5 bg-[#15803d]/90 text-emerald-200 text-[10px] font-black px-3 py-1 rounded-full border border-emerald-300">
                           🤖 PROMO RESMI GRIYA AYU
                         </div>
                         {n.promoCode && (
-                          <div className="absolute bottom-2.5 right-2.5 bg-amber-400 text-[#0B261C] text-xs font-black px-3 py-1 rounded-xl shadow">
+                          <div className="absolute bottom-2.5 right-2.5 bg-amber-400 text-stone-900 text-xs font-black px-3 py-1 rounded-xl shadow">
                             Kode: {n.promoCode}
                           </div>
                         )}
@@ -3140,7 +3427,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         <span
                           className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md ${
                             isPromo
-                              ? 'bg-[#0B261C] text-[#D4AF37]'
+                              ? 'bg-[#15803d] text-emerald-200'
                               : n.type === 'payment_success' ||
                                 n.type === 'admin_confirmed' ||
                                 n.type === 'refund_approved'
@@ -3165,7 +3452,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         </span>
                       </div>
 
-                      <h3 className="text-sm font-black text-[#0B261C] leading-snug">{n.title}</h3>
+                      <h3 className="text-sm font-black text-stone-900 leading-snug">{n.title}</h3>
                       <p className="text-xs text-stone-600 whitespace-pre-line leading-relaxed">
                         {n.message}
                       </p>
@@ -3175,7 +3462,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           href={GRIYA_AYU_MAPS_URL}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="tactile-btn flex-1 bg-emerald-50 hover:bg-emerald-100 text-[#0B261C] border border-emerald-300 font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5"
+                          className="tactile-btn flex-1 bg-emerald-50 hover:bg-emerald-100 text-stone-900 border border-emerald-300 font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5"
                         >
                           <i className="fa-solid fa-location-dot text-red-600"></i>
                           <span>Lokasi Maps</span>
@@ -3184,7 +3471,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => setCustomerTab('booking')}
-                            className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs"
+                            className="tactile-btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs"
                           >
                             <i className="fa-solid fa-calendar-check"></i>
                             <span>Pakai Promo</span>
@@ -3209,7 +3496,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             {/* Header Saldo Poin Pelanggan */}
             <div className="flex justify-between items-start gap-3">
               <div>
-                <h2 className="text-base font-black text-[#0B261C] flex items-center gap-2">
+                <h2 className="text-base font-black text-stone-900 flex items-center gap-2">
                   <i className="fa-solid fa-crown text-amber-500"></i>
                   <span>
                     {isEn ? 'Loyalty Points & Rewards Catalog' : 'Katalog Penukaran Poin Member'}
@@ -3220,7 +3507,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   <b>Reward / Hadiah Spesial</b> dari Griya Ayu di bawah ini.
                 </p>
               </div>
-              <div className="bg-[#0B261C] text-[#D4AF37] px-3.5 py-2 rounded-2xl whitespace-nowrap border-2 border-[#D4AF37] shadow-sm text-right flex-shrink-0">
+              <div className="bg-[#15803d] text-emerald-200 px-3.5 py-2 rounded-2xl whitespace-nowrap border-2 border-emerald-300 shadow-sm text-right flex-shrink-0">
                 <span className="text-[10px] font-bold text-emerald-200 block uppercase leading-none">
                   Saldo Poin Anda
                 </span>
@@ -3231,8 +3518,8 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             </div>
 
             {/* Panduan Perolehan Poin Setiap Transaksi */}
-            <div className="bg-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/50 space-y-2 shadow-xs">
-              <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] block">
+            <div className="bg-[#15803d] text-white p-3.5 rounded-2xl border border-emerald-300 space-y-2 shadow-xs">
+              <span className="text-xs font-black uppercase tracking-wider text-emerald-200 block">
                 📈 Skema Perolehan Poin Setiap Transaksi:
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs sm:text-sm">
@@ -3258,7 +3545,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
             {/* Daftar Kartu Katalog Reward yang Dikelola Admin */}
             <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-[#0B261C] flex items-center gap-1.5">
+                <h3 className="text-sm font-black text-stone-900 flex items-center gap-1.5">
                   <i className="fa-solid fa-gift text-emerald-800"></i>
                   <span>Daftar Hadiah &amp; Penawaran Poin Aktif</span>
                 </h3>
@@ -3306,7 +3593,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                         <span
                           className={`text-xs sm:text-sm font-black px-3 py-1 rounded-xl border ${
                             unlocked
-                              ? 'bg-[#0B261C] text-[#D4AF37] border-[#D4AF37]'
+                              ? 'bg-[#15803d] text-emerald-200 border-emerald-300'
                               : 'bg-stone-200 text-stone-700 border-stone-300'
                           }`}
                         >
@@ -3316,11 +3603,11 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
                       {/* Nama Reward & Catatan/Keterangan dari Admin */}
                       <div className="space-y-1.5">
-                        <h4 className="text-sm sm:text-base font-black text-[#0B261C] leading-snug">
+                        <h4 className="text-sm sm:text-base font-black text-stone-900 leading-snug">
                           {rewardTitle}
                         </h4>
                         <div className="bg-white/90 border border-stone-200/80 rounded-xl p-2.5 text-xs sm:text-sm text-stone-700 leading-relaxed">
-                          <span className="font-extrabold text-[#0B261C] block text-[11px] uppercase tracking-wide mb-0.5">
+                          <span className="font-extrabold text-stone-900 block text-[11px] uppercase tracking-wide mb-0.5">
                             📝 Catatan / Keterangan Admin:
                           </span>
                           <p className="whitespace-pre-line">{rewardDesc}</p>
@@ -3356,7 +3643,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                           }}
                           className={`tactile-btn py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition flex-shrink-0 ${
                             unlocked
-                              ? 'gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] border border-amber-300 shadow-sm cursor-pointer'
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border border-amber-300 shadow-sm cursor-pointer'
                               : 'bg-stone-200 text-stone-400 border border-stone-300 cursor-not-allowed opacity-75'
                           }`}
                         >
@@ -3383,11 +3670,11 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           aria-modal="true"
           aria-label="Konfirmasi Tukar Poin"
         >
-          <div className="bg-white w-full max-w-sm rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden">
-            <div className="bg-[#0B261C] text-white p-4 border-b border-[#D4AF37]/50 flex items-center justify-between gap-2">
+          <div className="bg-white w-full max-w-sm rounded-3xl border-2 border-emerald-300 shadow-2xl overflow-hidden">
+            <div className="bg-[#15803d] text-white p-4 border-b border-emerald-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <i className="fa-solid fa-gift text-[#D4AF37] text-base"></i>
-                <h3 className="text-sm sm:text-base font-black text-[#D4AF37]">
+                <i className="fa-solid fa-gift text-emerald-200 text-base"></i>
+                <h3 className="text-sm sm:text-base font-black text-emerald-200">
                   Konfirmasi Tukar Poin
                 </h3>
               </div>
@@ -3405,7 +3692,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 <span className="text-[11px] font-black uppercase text-emerald-800 block">
                   Hadiah yang Dipilih:
                 </span>
-                <p className="text-sm sm:text-base font-black text-[#0B261C] leading-snug">
+                <p className="text-sm sm:text-base font-black text-stone-900 leading-snug">
                   {redeemConfirmReward.title || redeemConfirmReward.label}
                 </p>
                 {redeemConfirmReward.description && (
@@ -3418,14 +3705,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between items-center">
                   <span className="text-stone-600 font-semibold">Saldo Poin Saat Ini:</span>
-                  <span className="font-black text-[#0B261C]">{currentUser.points} Poin</span>
+                  <span className="font-black text-stone-900">{currentUser.points} Poin</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-stone-600 font-semibold">Poin yang Dibutuhkan:</span>
                   <span className="font-black text-amber-700">-{redeemConfirmReward.cost} Poin</span>
                 </div>
                 <div className="flex justify-between items-center pt-1.5 border-t border-stone-200">
-                  <span className="text-[#0B261C] font-extrabold">Sisa Poin Setelah Ditukar:</span>
+                  <span className="text-stone-900 font-extrabold">Sisa Poin Setelah Ditukar:</span>
                   <span className="font-black text-emerald-700 text-sm">
                     {Math.max(0, currentUser.points - redeemConfirmReward.cost)} Poin
                   </span>
@@ -3442,7 +3729,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       onRedeemPointReward(target);
                     }
                   }}
-                  className="tactile-btn gold-shimmer-card w-full bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
+                  className="tactile-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
                 >
                   <i className="fa-solid fa-check-circle"></i>
                   <span>Tukar {redeemConfirmReward.cost} Poin Sekarang</span>
@@ -3460,7 +3747,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                       `Reward "${target.title || target.label}" (${target.cost} Poin) telah dipilih otomatis untuk sesi booking terapi Anda.`
                     );
                   }}
-                  className="tactile-btn w-full bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black py-2.5 px-4 rounded-2xl text-xs border border-[#D4AF37]/50 flex items-center justify-center gap-2"
+                  className="tactile-btn w-full bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black py-2.5 px-4 rounded-2xl text-xs border border-emerald-300 flex items-center justify-center gap-2"
                 >
                   <i className="fa-solid fa-calendar-plus"></i>
                   <span>Pakai Saat Booking Layanan Terapi</span>
@@ -3507,9 +3794,9 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           aria-label={zoomedBrochure.title}
         >
           {/* Header Modal Brosur */}
-          <div className="bg-[#0B261C] text-white px-4 py-3 border-b border-[#D4AF37]/50 flex items-center justify-between gap-3">
+          <div className="bg-[#15803d] text-white px-4 py-3 border-b border-emerald-300 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-black text-[#D4AF37] truncate">
+              <h3 className="text-sm sm:text-base font-black text-emerald-200 truncate">
                 {zoomedBrochure.title}
               </h3>
               <p className="text-xs text-stone-200 font-bold truncate">
@@ -3541,7 +3828,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 }
                 className={`tactile-btn text-xs font-extrabold px-3 py-1.5 rounded-xl border transition ${
                   zoomedBrochure.src.includes('image_2b8cf505')
-                    ? 'bg-[#D4AF37] text-[#0B261C] border-amber-300 shadow'
+                    ? 'bg-emerald-600 text-stone-900 border-amber-300 shadow'
                     : 'bg-stone-800 text-stone-300 border-stone-600 hover:text-white'
                 }`}
               >
@@ -3558,7 +3845,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 }
                 className={`tactile-btn text-xs font-extrabold px-3 py-1.5 rounded-xl border transition ${
                   zoomedBrochure.src.includes('image_2d1f81d9')
-                    ? 'bg-pink-400 text-[#0B261C] border-pink-200 shadow'
+                    ? 'bg-pink-400 text-stone-900 border-pink-200 shadow'
                     : 'bg-stone-800 text-stone-300 border-stone-600 hover:text-white'
                 }`}
               >
@@ -3582,7 +3869,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setBrochureZoomLevel((prev) => (prev >= 2.5 ? 1 : prev + 0.5))}
-                className="tactile-btn bg-amber-500/20 text-[#D4AF37] border border-[#D4AF37]/50 font-black text-xs px-2.5 py-1.5 rounded-xl min-w-[60px] text-center"
+                className="tactile-btn bg-amber-500/20 text-emerald-200 border border-emerald-300 font-black text-xs px-2.5 py-1.5 rounded-xl min-w-[60px] text-center"
                 title="Klik untuk ubah ukuran zoom"
               >
                 {Math.round(brochureZoomLevel * 100)}%
@@ -3593,7 +3880,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   setBrochureZoomLevel((prev) => Math.min(3.5, Number((prev + 0.5).toFixed(1))))
                 }
                 disabled={brochureZoomLevel >= 3.5}
-                className="tactile-btn bg-[#D4AF37] hover:bg-amber-400 disabled:opacity-40 text-[#0B261C] font-black text-xs w-8 h-8 rounded-xl border border-amber-200 flex items-center justify-center"
+                className="tactile-btn bg-emerald-600 hover:bg-amber-400 disabled:opacity-40 text-stone-900 font-black text-xs w-8 h-8 rounded-xl border border-amber-200 flex items-center justify-center"
                 title="Perbesar"
               >
                 <i className="fa-solid fa-magnifying-glass-plus"></i>
@@ -3623,7 +3910,7 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                 onClick={() =>
                   setBrochureZoomLevel((prev) => (prev >= 3 ? 1 : Number((prev + 0.5).toFixed(1))))
                 }
-                className={`w-full h-auto rounded-2xl border-2 border-[#D4AF37] shadow-2xl select-none ${
+                className={`w-full h-auto rounded-2xl border-2 border-emerald-300 shadow-2xl select-none ${
                   brochureZoomLevel >= 3 ? 'cursor-zoom-out' : 'cursor-zoom-in'
                 }`}
               />
@@ -3631,12 +3918,12 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
           </div>
 
           {/* Footer Petunjuk Singkat */}
-          <div className="bg-[#0B261C] text-stone-200 text-xs font-bold px-4 py-2.5 border-t border-[#D4AF37]/40 flex items-center justify-between gap-2">
+          <div className="bg-[#15803d] text-stone-200 text-xs font-bold px-4 py-2.5 border-t border-emerald-300 flex items-center justify-between gap-2">
             <span>💡 Ketuk gambar langsung atau tombol (+) untuk memperbesar tulisan</span>
             <button
               type="button"
               onClick={() => setBrochureZoomLevel(1)}
-              className="tactile-btn text-[#D4AF37] underline font-black text-xs flex-shrink-0"
+              className="tactile-btn text-emerald-200 underline font-black text-xs flex-shrink-0"
             >
               Reset 100%
             </button>
@@ -3645,40 +3932,55 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       )}
 
       {/* ================================================================= */}
-      {/* BOTTOM NAVIGATION BAR KHUSUS PELANGGAN (RAPI & TIDAK MAKAN TEMPAT)*/}
+      {/* BOTTOM NAVIGATION BAR ALA TRAVELOKA (PUTIH BERSIH + HIJAU TUA)    */}
       {/* ================================================================= */}
       <nav
         aria-label="Navigasi Pelanggan"
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 max-w-md w-full bg-[#0B261C] text-stone-300 border-t border-[#D4AF37]/50 grid grid-cols-5 py-1.5 px-1 text-[10px] font-bold z-40 shadow-2xl"
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 max-w-md w-full bg-white text-[#6B7872] border-t border-[#E2E8E4] grid grid-cols-5 py-1.5 px-1.5 text-[10px] font-semibold z-40 shadow-[0_-4px_20px_rgba(18,55,36,0.06)]"
       >
         <button
           type="button"
+          onClick={() => setCustomerTab('home')}
+          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition min-w-0 cursor-pointer ${
+            customerTab === 'home'
+              ? 'text-emerald-700 bg-emerald-50 font-bold'
+              : 'text-[#6B7872] hover:text-stone-900'
+          }`}
+        >
+          <i className="fa-solid fa-house text-sm"></i>
+          <span className="text-[11px] leading-tight truncate max-w-full">
+            {isEn ? 'Home' : 'Beranda'}
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setCustomerTab('booking')}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1 px-0.5 rounded-xl transition min-w-0 ${
+          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition min-w-0 cursor-pointer ${
             customerTab === 'booking'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-extrabold'
-              : 'text-stone-300 hover:text-white'
+              ? 'text-stone-900 bg-[#f0fdf4] font-bold'
+              : 'text-[#6B7872] hover:text-stone-900'
           }`}
         >
           <i className="fa-solid fa-calendar-plus text-sm"></i>
-          <span className="text-[10px] leading-tight truncate max-w-full">Booking</span>
+          <span className="text-[11px] leading-tight truncate max-w-full">Booking</span>
         </button>
 
         <button
           type="button"
           onClick={() => setCustomerTab('history')}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 relative py-1 px-0.5 rounded-xl transition min-w-0 ${
+          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 relative py-1.5 px-0.5 rounded-xl transition min-w-0 cursor-pointer ${
             customerTab === 'history'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-extrabold'
-              : 'text-stone-300 hover:text-white'
+              ? 'text-stone-900 bg-[#f0fdf4] font-bold'
+              : 'text-[#6B7872] hover:text-stone-900'
           }`}
         >
           <i className="fa-solid fa-receipt text-sm"></i>
-          <span className="text-[10px] leading-tight truncate max-w-full">
+          <span className="text-[11px] leading-tight truncate max-w-full">
             {isEn ? 'Receipts' : 'Riwayat'}
           </span>
           {pendingUserBookings.length > 0 && (
-            <span className="absolute top-0.5 right-2 bg-amber-400 text-[#0B261C] text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+            <span className="absolute top-0.5 right-2 bg-[#15803d] text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">
               {pendingUserBookings.length}
             </span>
           )}
@@ -3686,35 +3988,15 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
         <button
           type="button"
-          onClick={handleOpenNotifTab}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 relative py-1 px-0.5 rounded-xl transition min-w-0 ${
-            customerTab === 'notifications'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-extrabold'
-              : 'text-stone-300 hover:text-white'
-          }`}
-        >
-          <i className="fa-solid fa-bell text-sm"></i>
-          <span className="text-[10px] leading-tight truncate max-w-full">
-            {isEn ? 'Notif' : 'Notifikasi'}
-          </span>
-          {unreadNotifCount > 0 && (
-            <span className="absolute top-0.5 right-2 bg-red-500 text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center animate-pulse">
-              {unreadNotifCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
           onClick={() => setCustomerTab('rewards')}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1 px-0.5 rounded-xl transition min-w-0 ${
+          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition min-w-0 cursor-pointer ${
             customerTab === 'rewards'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-extrabold'
-              : 'text-stone-300 hover:text-white'
+              ? 'text-stone-900 bg-[#f0fdf4] font-bold'
+              : 'text-[#6B7872] hover:text-stone-900'
           }`}
         >
-          <i className="fa-solid fa-crown text-sm"></i>
-          <span className="text-[10px] leading-tight truncate max-w-full">
+          <i className="fa-solid fa-award text-sm"></i>
+          <span className="text-[11px] leading-tight truncate max-w-full">
             {isEn ? 'Points' : 'Poin'}
           </span>
         </button>
@@ -3722,14 +4004,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
         <button
           type="button"
           onClick={() => setCustomerTab('account')}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1 px-0.5 rounded-xl transition min-w-0 ${
+          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition min-w-0 cursor-pointer ${
             customerTab === 'account'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-extrabold'
-              : 'text-stone-300 hover:text-white'
+              ? 'text-stone-900 bg-[#f0fdf4] font-bold'
+              : 'text-[#6B7872] hover:text-stone-900'
           }`}
         >
           <i className="fa-solid fa-circle-user text-sm"></i>
-          <span className="text-[10px] leading-tight truncate max-w-full">
+          <span className="text-[11px] leading-tight truncate max-w-full">
             {isEn ? 'Account' : 'Akun'}
           </span>
         </button>

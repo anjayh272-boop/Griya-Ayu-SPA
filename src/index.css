@@ -1,5 +1,33 @@
 @import "tailwindcss";
 
+@theme {
+  /* Palet Hijau Daun Segar (alami, segar, bersih) */
+  --color-emerald-50: #f0fdf4;
+  --color-emerald-100: #dcfce7;
+  --color-emerald-200: #bbf7d0;
+  --color-emerald-300: #86efac;
+  --color-emerald-400: #4ade80;
+  --color-emerald-500: #22c55e;
+  --color-emerald-600: #16a34a;
+  --color-emerald-700: #15803d;
+  --color-emerald-800: #166534;
+  --color-emerald-900: #14532d;
+  --color-emerald-950: #052e16;
+
+  /* Palet Netral Hangat Pendukung */
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+}
+
 @layer base {
   html {
     font-size: 16px;
@@ -10,11 +38,44 @@
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
     line-height: 1.4;
+    background-color: #E9EEEC;
+    color: #18221C;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  label[for],
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #123724;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
 .font-brand {
   font-family: 'Cinzel', serif;
+}
+
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -52,25 +113,10 @@
   animation: floatBreathe 3.6s ease-in-out infinite;
 }
 
-/* 3. Gold Member Card & Luxury Gold CTA Shimmer Effect */
-@keyframes goldShimmer {
-  0% { transform: translateX(-160%) skewX(-25deg); }
-  45%, 100% { transform: translateX(260%) skewX(-25deg); }
-}
+/* 3. Clean Card Surface (tanpa efek kilau AI berlebihan) */
 .gold-shimmer-card {
   position: relative;
   overflow: hidden;
-}
-.gold-shimmer-card::after {
-  content: "";
-  position: absolute;
-  top: 0; 
-  left: 0; 
-  width: 50%; 
-  height: 100%;
-  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0) 100%);
-  animation: goldShimmer 4.2s infinite ease-in-out;
-  pointer-events: none;
 }
 
 /* 4. Tactile Spring / Pop Micro-interaction */

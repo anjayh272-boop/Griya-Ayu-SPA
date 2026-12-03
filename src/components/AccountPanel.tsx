@@ -295,18 +295,18 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* KARTU IDENTITAS ATAS (BERBEDA ANTARA ADMIN VS PELANGGAN)          */}
       {/* ================================================================= */}
       {isAdmin ? (
-        /* KARTU KHUSUS AKUN ADMIN */
-        <div className="bg-gradient-to-br from-stone-900 via-[#0B261C] to-stone-950 text-white p-4 rounded-2xl shadow-lg border-2 border-[#D4AF37] space-y-3.5">
+        /* KARTU KHUSUS AKUN ADMIN (PUTIH BERSIH + HIJAU DAUN SEGAR) */
+        <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs space-y-3.5">
           <div className="flex items-center gap-3">
             <div className="relative flex-shrink-0">
               {currentUser.avatar ? (
                 <img
                   src={currentUser.avatar}
                   alt={currentUser.name}
-                  className="w-14 h-14 rounded-2xl object-cover border-2 border-[#D4AF37] shadow-md"
+                  className="w-14 h-14 rounded-full object-cover border-2 border-emerald-500 shadow-xs"
                 />
               ) : (
-                <div className="w-14 h-14 rounded-2xl bg-[#D4AF37] text-[#0B261C] flex items-center justify-center text-lg font-black border-2 border-amber-200 shadow-md">
+                <div className="w-14 h-14 rounded-full bg-emerald-600 text-white flex items-center justify-center text-lg font-black border-2 border-emerald-200 shadow-xs">
                   <i className="fa-solid fa-user-shield text-xl"></i>
                 </div>
               )}
@@ -314,67 +314,84 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 type="button"
                 onClick={() => setActiveSection('profile')}
                 aria-label="Ubah Foto Profil Admin"
-                className="tactile-btn absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 text-[#0B261C] border border-[#0B261C] flex items-center justify-center text-[10px] shadow"
+                className="tactile-btn absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center text-[10px] shadow"
               >
                 <i className="fa-solid fa-camera"></i>
               </button>
             </div>
 
             <div className="flex-1 min-w-0">
-              <span className="text-[9px] font-black uppercase tracking-wider bg-amber-400 text-[#0B261C] px-2 py-0.5 rounded-md inline-block max-w-full truncate">
-                {isEn ? 'OFFICIAL ADMIN ACCOUNT' : 'AKUN PENGELOLA / ADMIN RESMI'}
+              <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full inline-block max-w-full truncate">
+                {isEn ? 'OFFICIAL ADMIN' : 'ADMIN RESMI'}
               </span>
-              <h2 className="text-base font-black text-white truncate mt-1 leading-tight">
+              <h2 className="text-base font-black text-stone-900 truncate mt-1 leading-tight">
                 {currentUser.name}
               </h2>
-              <p className="text-xs text-emerald-300 font-mono truncate mt-0.5">
-                <i className="fa-brands fa-whatsapp mr-1"></i>
+              <p className="text-xs text-stone-500 font-mono truncate mt-0.5">
+                <i className="fa-brands fa-whatsapp mr-1 text-emerald-600"></i>
                 {currentUser.phone === '085183110392' ? '087765573476' : currentUser.phone} • AIFMO-P
               </p>
             </div>
           </div>
 
           {/* Statistik Eksekutif Admin */}
-          <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/15 text-center">
-            <div className="bg-black/30 p-2 rounded-xl border border-white/10 min-w-0">
-              <span className="text-[10px] text-stone-300 font-semibold block truncate">
+          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-stone-100 text-center">
+            <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200 min-w-0">
+              <span className="text-[10px] text-stone-500 font-semibold block truncate">
                 {isEn ? 'Verified Revenue' : 'Omzet Valid'}
               </span>
-              <span className="text-xs font-black text-[#D4AF37] block truncate mt-0.5">
+              <span className="text-xs font-black text-stone-900 block truncate mt-0.5">
                 {formatRupiah(totalAdminRevenue)}
               </span>
             </div>
-            <div className="bg-black/30 p-2 rounded-xl border border-white/10 min-w-0">
-              <span className="text-[10px] text-stone-300 font-semibold block truncate">
+            <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200 min-w-0">
+              <span className="text-[10px] text-stone-500 font-semibold block truncate">
                 {isEn ? 'Total Orders' : 'Total Booking'}
               </span>
-              <span className="text-xs font-black text-emerald-300 block truncate mt-0.5">
+              <span className="text-xs font-black text-emerald-700 block truncate mt-0.5">
                 {bookings.length} Sesi
               </span>
             </div>
-            <div className="bg-black/30 p-2 rounded-xl border border-white/10 min-w-0">
-              <span className="text-[10px] text-stone-300 font-semibold block truncate">
+            <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200 min-w-0">
+              <span className="text-[10px] text-stone-500 font-semibold block truncate">
                 {isEn ? 'Members' : 'Total Member'}
               </span>
-              <span className="text-xs font-black text-amber-300 block truncate mt-0.5">
+              <span className="text-xs font-black text-stone-900 block truncate mt-0.5">
                 {storedCustomers.length} Akun
               </span>
             </div>
           </div>
         </div>
       ) : (
-        /* KARTU KHUSUS AKUN PELANGGAN (CUSTOMER) */
-        <div className="gold-shimmer-card bg-gradient-to-r from-[#0B261C] via-[#133e2e] to-[#0B261C] text-white p-3.5 rounded-2xl shadow-lg border-2 border-[#D4AF37]/80 space-y-3">
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="relative flex-shrink-0">
+        /* KARTU KHUSUS AKUN PELANGGAN (CUSTOMER - MINIMALIS & COMPACT) */
+        <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs relative text-center space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              {currentUser.points} Poin
+            </span>
+            <span className="text-xs font-extrabold text-stone-900">
+              {isEn ? 'Profile' : 'Profil'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveSection('profile')}
+              aria-label="Pengaturan Profil"
+              className="tactile-btn w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center text-xs"
+            >
+              <i className="fa-solid fa-gear"></i>
+            </button>
+          </div>
+
+          <div className="pt-1 flex justify-center">
+            <div className="relative">
               {currentUser.avatar ? (
                 <img
                   src={currentUser.avatar}
                   alt={currentUser.name}
-                  className="w-13 h-13 rounded-full object-cover border-2 border-[#D4AF37] shadow-md"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-emerald-500 shadow-xs"
                 />
               ) : (
-                <div className="w-13 h-13 rounded-full bg-gradient-to-br from-[#D4AF37] to-amber-500 text-[#0B261C] flex items-center justify-center text-sm font-black border-2 border-amber-100 shadow-md">
+                <div className="w-16 h-16 rounded-full bg-emerald-600 text-white flex items-center justify-center text-lg font-black border-2 border-emerald-200 shadow-xs">
                   {initials}
                 </div>
               )}
@@ -382,34 +399,20 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 type="button"
                 onClick={() => setActiveSection('profile')}
                 aria-label="Ubah Foto Profil"
-                className="tactile-btn absolute -bottom-1 -right-1 w-5.5 h-5.5 rounded-full bg-[#D4AF37] text-[#0B261C] border border-[#0B261C] flex items-center justify-center text-[9px] shadow"
+                className="tactile-btn absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center text-[10px] shadow"
               >
                 <i className="fa-solid fa-camera"></i>
               </button>
             </div>
+          </div>
 
-            <div className="flex-1 min-w-0">
-              <span className="text-[9px] font-black uppercase tracking-normal bg-[#D4AF37] text-[#0B261C] px-2 py-0.5 rounded-md inline-flex items-center gap-1 max-w-full truncate">
-                <i className="fa-solid fa-crown flex-shrink-0"></i>
-                <span className="truncate">{isEn ? 'VIP MEMBER' : 'MEMBER RESMI'}</span>
-              </span>
-              <h2 className="text-sm font-black text-white truncate mt-1 leading-tight">
-                {currentUser.name}
-              </h2>
-              <p className="text-[11px] text-emerald-200 font-mono truncate mt-0.5">
-                <i className="fa-solid fa-phone mr-1 text-[9px]"></i>
-                {currentUser.phone}
-              </p>
-            </div>
-
-            <div className="flex-shrink-0 text-right bg-black/30 px-2.5 py-1.5 rounded-xl border border-[#D4AF37]/40 whitespace-nowrap">
-              <span className="text-[9px] uppercase text-amber-200 font-bold block leading-tight">
-                {isEn ? 'Points' : 'Saldo Poin'}
-              </span>
-              <span className="text-sm font-black text-[#D4AF37] leading-tight">
-                {currentUser.points} Pts
-              </span>
-            </div>
+          <div>
+            <h2 className="text-base font-black text-stone-900 truncate leading-tight">
+              {currentUser.name}
+            </h2>
+            <p className="text-xs text-stone-500 font-mono truncate mt-0.5">
+              {currentUser.phone}
+            </p>
           </div>
         </div>
       )}
@@ -419,7 +422,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
         <button
           type="button"
           onClick={() => setActiveSection('menu')}
-          className="tactile-btn inline-flex items-center gap-1.5 text-xs font-black text-[#0B261C] bg-stone-200 hover:bg-stone-300 px-3 py-1.5 rounded-xl"
+          className="tactile-btn inline-flex items-center gap-1.5 text-xs font-black text-stone-900 bg-stone-200 hover:bg-stone-300 px-3 py-1.5 rounded-xl"
         >
           <i className="fa-solid fa-arrow-left"></i>
           <span>{isEn ? 'Back to Account Menu' : 'Kembali ke Menu Akun'}</span>
@@ -430,181 +433,126 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* DAFTAR MENU BAR AKUN UTAMA                                        */}
       {/* ================================================================= */}
       {activeSection === 'menu' && (
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-xs divide-y divide-stone-100 overflow-hidden animate-page-enter">
-          {/* 1. Lihat Profil & Ubah Foto Profil */}
-          <button
-            type="button"
-            onClick={() => setActiveSection('profile')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B261C] flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-user-pen"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isEn ? 'View Profile & Change Photo' : 'Lihat Profil & Ubah Foto Profil'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isEn
-                    ? 'Update profile photo, avatar & full name'
-                    : 'Atur foto profil, avatar & nama akun Anda'}
-                </p>
-              </div>
-            </div>
-            <i className="fa-solid fa-chevron-right text-xs text-stone-400 flex-shrink-0"></i>
-          </button>
-
-          {/* 2. Ganti Kata Sandi */}
-          <button
-            type="button"
-            onClick={() => setActiveSection('password')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-800 flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-key"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isEn ? 'Change Password' : 'Ganti Kata Sandi'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isEn
-                    ? 'Via OTP, old password, or request Admin help'
-                    : 'Minta OTP nomor lama, sandi lama, atau bantuan Admin'}
-                </p>
-              </div>
-            </div>
-            <i className="fa-solid fa-chevron-right text-xs text-stone-400 flex-shrink-0"></i>
-          </button>
-
-          {/* 3. Riwayat Transaksi */}
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs divide-y divide-stone-100 overflow-hidden animate-page-enter">
+          {/* 1. Riwayat Transaksi */}
           <button
             type="button"
             onClick={() => setActiveSection('transactions')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-file-invoice-dollar"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isAdmin
-                    ? isEn
-                      ? 'All Customer Transactions & Revenue'
-                      : 'Laporan Riwayat Transaksi Semua Pelanggan'
-                    : isEn
-                    ? 'Transaction History & Receipts'
-                    : 'Riwayat Transaksi & Struk Pembayaran'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isAdmin
-                    ? `${bookings.length} transaksi tercatat di sistem`
-                    : `${userTransactions.length} riwayat transaksi & struk resmi`}
-                </p>
-              </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-regular fa-calendar-check text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isAdmin
+                  ? isEn
+                    ? 'All Customer Transactions'
+                    : 'Riwayat Transaksi Semua Pelanggan'
+                  : isEn
+                  ? 'My Bookings & Receipts'
+                  : 'Riwayat Booking & Struk'}
+              </span>
             </div>
-            <span className="text-xs font-black bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full flex-shrink-0">
-              {userTransactions.length}
-            </span>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
+                {userTransactions.length}
+              </span>
+              <i className="fa-solid fa-chevron-right text-[11px] text-stone-400"></i>
+            </div>
+          </button>
+
+          {/* 2. Edit Profil & Foto */}
+          <button
+            type="button"
+            onClick={() => setActiveSection('profile')}
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-regular fa-user text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isEn ? 'Edit Profile & Photo' : 'Edit Profil & Foto'}
+              </span>
+            </div>
+            <i className="fa-solid fa-chevron-right text-[11px] text-stone-400 flex-shrink-0"></i>
+          </button>
+
+          {/* 3. Ganti Kata Sandi */}
+          <button
+            type="button"
+            onClick={() => setActiveSection('password')}
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-solid fa-key text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isEn ? 'Change Password' : 'Ganti Kata Sandi'}
+              </span>
+            </div>
+            <i className="fa-solid fa-chevron-right text-[11px] text-stone-400 flex-shrink-0"></i>
           </button>
 
           {/* 4. Pusat Bantuan */}
           <button
             type="button"
             onClick={() => setActiveSection('help')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-800 flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-headset"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isEn ? 'Help Center & Support' : 'Pusat Bantuan'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isEn
-                    ? 'FAQ, booking guide & direct WhatsApp support'
-                    : 'Tanya jawab (FAQ), panduan & kontak WA Admin'}
-                </p>
-              </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-regular fa-circle-question text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isEn ? 'Help & Support' : 'Bantuan & Kontak Admin'}
+              </span>
             </div>
-            <i className="fa-solid fa-chevron-right text-xs text-stone-400 flex-shrink-0"></i>
+            <i className="fa-solid fa-chevron-right text-[11px] text-stone-400 flex-shrink-0"></i>
           </button>
 
           {/* 5. Tentang GRIYA AYU */}
           <button
             type="button"
             onClick={() => setActiveSection('about')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#0B261C] flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-spa"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isEn ? 'About GRIYA AYU' : 'Tentang GRIYA AYU'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isEn
-                    ? 'AIFMO-P Certification, Therapist & Service Profile'
-                    : 'Sertifikasi AIFMO-P, Profil Therapist & Layanan'}
-                </p>
-              </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-solid fa-spa text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isEn ? 'About Griya Ayu' : 'Tentang Griya Ayu'}
+              </span>
             </div>
-            <i className="fa-solid fa-chevron-right text-xs text-stone-400 flex-shrink-0"></i>
+            <i className="fa-solid fa-chevron-right text-[11px] text-stone-400 flex-shrink-0"></i>
           </button>
 
-          {/* 6. Bahasa (Indonesia / Inggris) */}
+          {/* 6. Bahasa */}
           <button
             type="button"
             onClick={() => setActiveSection('language')}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-stone-50 transition text-left"
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-stone-50 transition text-left"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-800 flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-globe"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-stone-900 leading-snug">
-                  {isEn ? 'Language / Bahasa' : 'Bahasa (Indonesia / Inggris)'}
-                </h3>
-                <p className="text-xs text-stone-500 leading-snug mt-0.5">
-                  {isEn ? 'Active: English (EN)' : 'Aktif: Bahasa Indonesia (ID)'}
-                </p>
-              </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-solid fa-globe text-sm text-stone-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {isEn ? 'Language' : 'Bahasa'}
+              </span>
             </div>
-            <span className="text-[11px] font-black bg-[#0B261C] text-[#D4AF37] px-2.5 py-1 rounded-lg uppercase flex-shrink-0">
-              {language === 'id' ? '🇮🇩 ID' : '🇬🇧 EN'}
-            </span>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <span className="text-[11px] font-bold text-stone-500 uppercase">
+                {language === 'id' ? 'ID' : 'EN'}
+              </span>
+              <i className="fa-solid fa-chevron-right text-[11px] text-stone-400"></i>
+            </div>
           </button>
 
-          {/* 7. Keluar / Ganti Akun */}
+          {/* 7. Keluar Akun */}
           <button
             type="button"
             onClick={onLogout}
-            className="w-full p-3.5 flex items-center justify-between gap-2.5 hover:bg-red-50 transition text-left group"
+            className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-red-50 transition text-left"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center text-base flex-shrink-0">
-                <i className="fa-solid fa-right-from-bracket"></i>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-black text-red-700 leading-snug">
-                  {isEn ? 'Log Out / Switch Account' : 'Keluar / Ganti Akun'}
-                </h3>
-                <p className="text-xs text-red-500 leading-snug mt-0.5">
-                  {isEn
-                    ? 'Sign out and login with another account'
-                    : 'Keluar dari sesi saat ini untuk ganti akun lain'}
-                </p>
-              </div>
+            <div className="flex items-center gap-3 min-w-0">
+              <i className="fa-solid fa-right-from-bracket text-sm text-red-600 w-5 text-center"></i>
+              <span className="text-xs font-bold text-red-600 truncate">
+                {isEn ? 'Log Out' : 'Keluar Akun'}
+              </span>
             </div>
-            <i className="fa-solid fa-chevron-right text-xs text-red-400 flex-shrink-0"></i>
+            <i className="fa-solid fa-chevron-right text-[11px] text-red-400 flex-shrink-0"></i>
           </button>
         </div>
       )}
@@ -617,7 +565,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           onSubmit={handleSaveProfile}
           className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3.5 animate-page-enter"
         >
-          <h3 className="text-xs font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+          <h3 className="text-xs font-black text-stone-900 uppercase flex items-center gap-1.5">
             <i className="fa-solid fa-id-badge text-amber-600"></i>
             <span>{isEn ? 'Edit Profile & Photo' : 'Atur Profil & Ubah Foto Profil'}</span>
           </h3>
@@ -628,10 +576,10 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               <img
                 src={editAvatar}
                 alt="Preview Profil"
-                className="w-20 h-20 rounded-full object-cover border-3 border-[#D4AF37] shadow-md"
+                className="w-20 h-20 rounded-full object-cover border-3 border-[#bbf7d0] shadow-md"
               />
             ) : (
-              <div className="w-20 h-20 rounded-full bg-[#0B261C] text-[#D4AF37] flex items-center justify-center text-2xl font-black border-2 border-[#D4AF37]">
+              <div className="w-20 h-20 rounded-full bg-[#15803d] text-white flex items-center justify-center text-2xl font-black border border-[#bbf7d0]">
                 {initials}
               </div>
             )}
@@ -646,7 +594,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
             <div className="flex gap-2">
               <label
                 htmlFor="profilePhotoUpload"
-                className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-[11px] font-black px-3 py-1.5 rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5"
+                className="tactile-btn bg-[#15803d] text-white text-[11px] font-black px-3 py-1.5 rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5"
               >
                 <i className="fa-solid fa-upload"></i>
                 <span>{isEn ? 'Upload Photo from Phone' : 'Upload Foto dari HP'}</span>
@@ -674,7 +622,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                     type="button"
                     onClick={() => setEditAvatar(url)}
                     className={`tactile-btn w-9 h-9 rounded-full overflow-hidden border-2 ${
-                      editAvatar === url ? 'border-[#0B261C] scale-110 shadow' : 'border-stone-300'
+                      editAvatar === url ? 'border-[#15803d] scale-110 shadow' : 'border-stone-300'
                     }`}
                   >
                     <img src={url} alt={`Avatar ${i + 1}`} className="w-full h-full object-cover" />
@@ -712,7 +660,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
 
           <button
             type="submit"
-            className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow"
+            className="tactile-btn w-full bg-[#15803d] text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow"
           >
             <i className="fa-solid fa-floppy-disk mr-1.5"></i>
             {isEn ? 'Save Profile Changes' : 'Simpan Perubahan Profil'}
@@ -725,7 +673,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* ================================================================= */}
       {activeSection === 'password' && (
         <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3.5 animate-page-enter">
-          <h3 className="text-xs font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+          <h3 className="text-xs font-black text-stone-900 uppercase flex items-center gap-1.5">
             <i className="fa-solid fa-shield-halved text-amber-600"></i>
             <span>{isEn ? 'Change Account Password' : 'Pengaturan Ganti Kata Sandi'}</span>
           </h3>
@@ -737,7 +685,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               onClick={() => setPassMethod('old_pass')}
               className={`py-2 px-1.5 rounded-lg transition ${
                 passMethod === 'old_pass'
-                  ? 'bg-[#0B261C] text-[#D4AF37] shadow-xs'
+                  ? 'bg-[#15803d] text-white shadow-xs'
                   : 'text-stone-600'
               }`}
             >
@@ -747,7 +695,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               type="button"
               onClick={() => setPassMethod('otp')}
               className={`py-2 px-1.5 rounded-lg transition ${
-                passMethod === 'otp' ? 'bg-[#0B261C] text-[#D4AF37] shadow-xs' : 'text-stone-600'
+                passMethod === 'otp' ? 'bg-[#15803d] text-white shadow-xs' : 'text-stone-600'
               }`}
             >
               Minta OTP
@@ -757,7 +705,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               onClick={() => setPassMethod('admin_help')}
               className={`py-2 px-1.5 rounded-lg transition ${
                 passMethod === 'admin_help'
-                  ? 'bg-[#0B261C] text-[#D4AF37] shadow-xs'
+                  ? 'bg-[#15803d] text-white shadow-xs'
                   : 'text-stone-600'
               }`}
             >
@@ -809,7 +757,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               </div>
               <button
                 type="submit"
-                className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs uppercase"
+                className="tactile-btn w-full bg-[#15803d] text-white font-black py-2.5 rounded-xl text-xs uppercase"
               >
                 Simpan Kata Sandi Baru
               </button>
@@ -819,7 +767,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           {/* METODE 2: MINTA OTP DARI NOMOR WHATSAPP TERDAFTAR */}
           {passMethod === 'otp' && (
             <form onSubmit={handleSavePasswordByOtp} className="space-y-2.5">
-              <div className="bg-amber-50 border border-amber-200 p-2.5 rounded-xl text-[11px] text-amber-950">
+              <div className="bg-[#f0fdf4] border border-[#dcfce7] p-2.5 rounded-xl text-[11px] text-stone-900">
                 Kode OTP akan dikirimkan langsung ke WhatsApp terdaftar Anda:{' '}
                 <b>{currentUser.phone}</b>
               </div>
@@ -876,7 +824,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                   </div>
                   <button
                     type="submit"
-                    className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs uppercase"
+                    className="tactile-btn w-full bg-[#15803d] text-white font-black py-2.5 rounded-xl text-xs uppercase"
                   >
                     Verifikasi OTP & Simpan Sandi
                   </button>
@@ -944,7 +892,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                   </div>
                   <button
                     type="submit"
-                    className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs uppercase"
+                    className="tactile-btn w-full bg-[#15803d] text-white font-black py-2.5 rounded-xl text-xs uppercase"
                   >
                     Simpan Sandi Baru Pelanggan
                   </button>
@@ -961,7 +909,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {activeSection === 'transactions' && (
         <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3 animate-page-enter">
           <div className="flex justify-between items-center">
-            <h3 className="text-xs font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+            <h3 className="text-xs font-black text-stone-900 uppercase flex items-center gap-1.5">
               <i className="fa-solid fa-receipt text-amber-600"></i>
               <span>
                 {isAdmin
@@ -989,7 +937,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                     className="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1.5"
                   >
                     <div className="flex justify-between items-center">
-                      <span className="font-mono text-[10px] font-black text-[#0B261C]">
+                      <span className="font-mono text-[10px] font-black text-stone-900">
                         #GA-{String(t.id).slice(-6)}
                       </span>
                       <span
@@ -998,7 +946,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                             ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                             : isFailed
                             ? 'bg-red-100 text-red-800 border border-red-300'
-                            : 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-[#dcfce7] text-stone-900 border border-[#bbf7d0]'
                         }`}
                       >
                         {isPaid ? '✓ BERHASIL' : isFailed ? '✕ GAGAL' : '⏳ PENDING (20m)'}
@@ -1017,12 +965,12 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                       <span className="text-stone-600">
                         {t.datePretty} • <b>{t.time} WIB</b>
                       </span>
-                      <span className="font-black text-[#0B261C]">{formatRupiah(t.total)}</span>
+                      <span className="font-black text-stone-900">{formatRupiah(t.total)}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => onViewReceipt(t)}
-                      className="tactile-btn w-full mt-1 bg-[#0B261C] text-[#D4AF37] font-bold py-1.5 rounded-lg text-[10px] flex items-center justify-center gap-1"
+                      className="tactile-btn w-full mt-1 bg-[#15803d] text-white font-bold py-1.5 rounded-lg text-[10px] flex items-center justify-center gap-1"
                     >
                       <i className="fa-solid fa-receipt"></i>{' '}
                       {isPaid ? 'Lihat Struk Resmi' : 'Lihat Struk Pending & Bayar'}
@@ -1040,14 +988,14 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* ================================================================= */}
       {activeSection === 'help' && (
         <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3 animate-page-enter">
-          <h3 className="text-xs font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+          <h3 className="text-xs font-black text-stone-900 uppercase flex items-center gap-1.5">
             <i className="fa-solid fa-circle-question text-amber-600"></i>
             <span>{isEn ? 'Help Center & FAQ' : 'Pusat Bantuan Griya Ayu'}</span>
           </h3>
 
           <div className="space-y-2 text-xs">
             <div className="p-3 rounded-xl bg-stone-50 border border-stone-200">
-              <p className="font-black text-[#0B261C]">
+              <p className="font-black text-stone-900">
                 1. Bagaimana cara mengunci jadwal booking?
               </p>
               <p className="text-[11px] text-stone-600 mt-0.5">
@@ -1056,7 +1004,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               </p>
             </div>
             <div className="p-3 rounded-xl bg-stone-50 border border-stone-200">
-              <p className="font-black text-[#0B261C]">
+              <p className="font-black text-stone-900">
                 2. Kapan poin member saya bertambah?
               </p>
               <p className="text-[11px] text-stone-600 mt-0.5">
@@ -1065,7 +1013,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               </p>
             </div>
             <div className="p-3 rounded-xl bg-stone-50 border border-stone-200">
-              <p className="font-black text-[#0B261C]">
+              <p className="font-black text-stone-900">
                 3. Bagaimana jika ingin ubah jadwal (Reschedule)?
               </p>
               <p className="text-[11px] text-stone-600 mt-0.5">
@@ -1074,7 +1022,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               </p>
             </div>
             <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
-              <p className="font-black text-[#0B261C]">
+              <p className="font-black text-stone-900">
                 4. Di mana alamat lokasi Griya Ayu Sport Massage & Spa?
               </p>
               <p className="text-[11px] font-extrabold text-stone-800">{GRIYA_AYU_ADDRESS}</p>
@@ -1107,12 +1055,12 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* ================================================================= */}
       {activeSection === 'about' && (
         <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3 animate-page-enter">
-          <div className="text-center p-5 rounded-2xl bg-gradient-to-b from-[#0B261C] to-[#144533] text-white border border-[#D4AF37] flex flex-col items-center">
+          <div className="text-center p-5 rounded-2xl bg-gradient-to-b from-[#15803d] to-[#17422B] text-white border border-[#bbf7d0] flex flex-col items-center">
             <GriyaAyuLogo size="lg" showBadge={true} floating={true} />
-            <h3 className="font-brand text-base font-black tracking-wider text-[#D4AF37] mt-3.5">
+            <h3 className="font-brand text-base font-black tracking-wider text-stone-900 mt-3.5">
               GRIYA AYU
             </h3>
-            <p className="text-[10px] text-amber-200 font-bold uppercase tracking-widest mt-0.5">
+            <p className="text-[10px] text-[#f0fdf4] font-bold uppercase tracking-widest mt-0.5">
               SPORT MASSAGE & SPA
             </p>
             <p className="text-[11px] text-emerald-100 italic mt-1 text-center">
@@ -1128,8 +1076,8 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
             </p>
 
             {/* Kartu Alamat & Google Maps Resmi Griya Ayu */}
-            <div className="bg-emerald-50/90 p-3.5 rounded-xl border-2 border-[#D4AF37] space-y-2 shadow-xs">
-              <div className="flex items-center gap-1.5 text-[#0B261C] font-black text-xs">
+            <div className="bg-emerald-50/90 p-3.5 rounded-xl border border-[#bbf7d0] space-y-2 shadow-xs">
+              <div className="flex items-center gap-1.5 text-stone-900 font-black text-xs">
                 <i className="fa-solid fa-location-dot text-red-600 text-sm"></i>
                 <span>Alamat & Lokasi Tempat Griya Ayu:</span>
               </div>
@@ -1144,7 +1092,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 href={GRIYA_AYU_MAPS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tactile-btn gold-shimmer-card flex items-center justify-center gap-2 w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs shadow border border-[#D4AF37]"
+                className="tactile-btn flex items-center justify-center gap-2 w-full bg-[#15803d] text-white font-black py-2.5 rounded-xl text-xs shadow border border-[#bbf7d0]"
               >
                 <i className="fa-solid fa-map-location-dot text-sm"></i>
                 <span>Buka Lokasi di Google Maps</span>
@@ -1152,7 +1100,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
             </div>
 
             <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
-              <p className="font-black text-[#0B261C]">📌 Informasi Pengelola & Kontak:</p>
+              <p className="font-black text-stone-900">📌 Informasi Pengelola & Kontak:</p>
               <p>
                 • Terapis Bersertifikat: <b>Ibu Kartini (AIFMO-P)</b>
               </p>
@@ -1184,7 +1132,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       {/* ================================================================= */}
       {activeSection === 'language' && (
         <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3 animate-page-enter">
-          <h3 className="text-xs font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+          <h3 className="text-xs font-black text-stone-900 uppercase flex items-center gap-1.5">
             <i className="fa-solid fa-language text-amber-600"></i>
             <span>{isEn ? 'Select Application Language' : 'Pilih Bahasa Aplikasi'}</span>
           </h3>
@@ -1198,7 +1146,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               }}
               className={`tactile-btn p-3.5 rounded-xl border-2 flex items-center justify-between ${
                 language === 'id'
-                  ? 'border-[#0B261C] bg-emerald-50/80 font-black'
+                  ? 'border-[#15803d] bg-emerald-50/80 font-black'
                   : 'border-stone-200 bg-white'
               }`}
             >
@@ -1222,7 +1170,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               }}
               className={`tactile-btn p-3.5 rounded-xl border-2 flex items-center justify-between ${
                 language === 'en'
-                  ? 'border-[#0B261C] bg-emerald-50/80 font-black'
+                  ? 'border-[#15803d] bg-emerald-50/80 font-black'
                   : 'border-stone-200 bg-white'
               }`}
             >

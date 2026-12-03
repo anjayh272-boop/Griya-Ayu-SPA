@@ -13,6 +13,8 @@ import {
   buildAdminWaConfirmationMessage,
   GRIYA_AYU_ADDRESS,
   GRIYA_AYU_MAPS_URL,
+  GRIYA_AYU_ADMIN_WA,
+  GRIYA_AYU_ADMIN_PHONE_DISPLAY,
   QRIS_PAYMENT_CHANNELS,
   BANK_TRANSFER_CHANNELS,
 } from '../utils/spaLogic.ts';
@@ -49,6 +51,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [receiptProofError, setReceiptProofError] = useState<string>('');
   const [zoomProofOpen, setZoomProofOpen] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [showFullDetails, setShowFullDetails] = useState<boolean>(false);
 
   useEffect(() => {
     if (order) {
@@ -66,6 +69,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       setReceiptProofError('');
       setZoomProofOpen(false);
       setZoomLevel(1);
+      setShowFullDetails(false);
     }
   }, [order?.id, order?.payMethodType, order?.paymentProofImage]);
 
@@ -151,26 +155,124 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   };
 
   const customerToAdminBookingWa = buildCustomerBookingWaToAdminMessage(order);
+  const adminOperationalWaUrl = `https://wa.me/${GRIYA_AYU_ADMIN_WA}?text=${encodeURIComponent(
+    customerToAdminBookingWa.text
+  )}`;
   const adminToCustomerConfirmation = buildAdminWaConfirmationMessage(order);
 
+  if (isLocked && !isAdmin && !showFullDetails) {
+    return (
+      <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs animate-fade">
+        <div className="bg-[#FAFAF8] rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-stone-200 text-center space-y-5 relative animate-modal-pop">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup Struk"
+            className="tactile-btn absolute top-4 right-4 w-8 h-8 rounded-full bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 flex items-center justify-center text-xs"
+          >
+            <i className="fa-solid fa-xmark"></i>
+          </button>
+
+          {/* Ikon Centang Hijau Daun Segar */}
+          <div className="pt-2 flex justify-center">
+            <div className="w-16 h-16 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/25">
+              <i className="fa-solid fa-check text-2xl"></i>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span
+              data-testid="receipt-status-badge"
+              className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full"
+            >
+              {order.paymentStatus} • #{invoiceCode}
+            </span>
+            <h3 className="text-xl font-black text-stone-900 tracking-tight">
+              Booking Berhasil!
+            </h3>
+            <p className="text-xs text-stone-500 leading-relaxed">
+              Jadwal terapi Anda telah terkunci. Salinan struk digital sudah dikirim otomatis ke
+              WhatsApp Anda (<b className="text-stone-700">{order.wa}</b>).
+            </p>
+          </div>
+
+          {/* Kartu Ringkasan Jadwal Compact */}
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 text-left space-y-2.5 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                <i className="fa-regular fa-calendar-check text-base"></i>
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-stone-900">
+                  {order.datePretty}
+                </p>
+                <p className="text-xs font-bold text-emerald-700">
+                  Jam {order.time} WIB
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-stone-100 pt-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className="text-stone-500 truncate">{order.items}</span>
+              <span className="font-black text-stone-900 flex-shrink-0">
+                {formatRupiah(order.total)}
+              </span>
+            </div>
+          </div>
+
+          {/* Tombol Pill Utama ke WA Admin Operasional */}
+          <div className="space-y-2.5 pt-1">
+            <a
+              href={adminOperationalWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tactile-btn flex items-center justify-center gap-2 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-5 rounded-full text-xs shadow-md"
+            >
+              <i className="fa-brands fa-whatsapp text-base"></i>
+              <span>Kirim Bukti ke WhatsApp Admin ({GRIYA_AYU_ADMIN_PHONE_DISPLAY})</span>
+            </a>
+
+            <div className="flex items-center justify-center gap-4 text-xs font-bold pt-0.5">
+              <button
+                type="button"
+                onClick={() => setShowFullDetails(true)}
+                className="text-emerald-700 hover:underline"
+              >
+                Lihat Detail Struk
+              </button>
+              <span className="text-stone-300">•</span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="text-stone-500 hover:text-stone-800 underline"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3 backdrop-blur-sm animate-fade">
-      <div className="bg-[#F9F6F0] rounded-3xl max-w-md w-full max-h-[93vh] overflow-y-auto shadow-2xl border-2 border-[#D4AF37] animate-modal-pop">
+    <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-3 backdrop-blur-sm animate-fade">
+      <div className="bg-white rounded-3xl max-w-md w-full max-h-[93vh] overflow-y-auto shadow-2xl border border-emerald-200 animate-modal-pop">
         {/* Top Receipt Banner */}
         <div
-          className={`px-4 py-3.5 text-center relative border-b-2 border-dashed border-[#D4AF37]/60 text-white ${
+          className={`px-4 py-3.5 text-center relative border-b-2 border-dashed border-emerald-200 text-white ${
             isLocked
-              ? 'bg-gradient-to-r from-[#0B261C] via-[#123829] to-[#0B261C]'
+              ? 'bg-emerald-600'
               : isFailed || isExpired
-              ? 'bg-gradient-to-r from-red-950 via-red-900 to-red-950'
-              : 'bg-gradient-to-r from-amber-900 via-stone-900 to-amber-950'
+              ? 'bg-red-700'
+              : 'bg-emerald-700'
           }`}
         >
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup Struk"
-            className="tactile-btn absolute top-3 right-3 w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center"
+            className="tactile-btn absolute top-3 right-3 w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs flex items-center justify-center"
           >
             <i className="fa-solid fa-xmark"></i>
           </button>
@@ -181,12 +283,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
           <span
             data-testid="receipt-status-badge"
-            className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${
+            className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border inline-block ${
               isLocked
-                ? 'bg-emerald-800/90 text-amber-300 border-amber-400/30'
+                ? 'bg-emerald-700 text-white border-emerald-300/60'
                 : isFailed || isExpired
                 ? 'bg-red-800 text-red-100 border-red-400'
-                : 'bg-amber-400 text-[#0B261C] border-amber-200'
+                : 'bg-white text-emerald-700 border-emerald-200'
             }`}
           >
             {isLocked
@@ -198,10 +300,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               : `STATUS PEMBAYARAN: PENDING (${formatCountdown(remainingMs)})`}
           </span>
 
-          <h3 className="font-brand text-sm font-black tracking-wider text-[#D4AF37] mt-1">
+          <h3 className="font-brand text-sm font-black tracking-wider text-white mt-1.5">
             STRUK DIGITAL GRIYA AYU
           </h3>
-          <p className="text-[10px] text-emerald-100/80">
+          <p className="text-[10px] text-emerald-50">
             Sport Massage & Spa • AIFMO-P Certified
           </p>
         </div>
@@ -215,7 +317,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <span className="text-[9px] text-stone-400 font-semibold block">
                   NOMOR TRANSAKSI
                 </span>
-                <span className="font-mono font-black text-xs text-[#0B261C]">#{invoiceCode}</span>
+                <span className="font-mono font-black text-xs text-stone-900">#{invoiceCode}</span>
               </div>
               <div className="text-right">
                 <span className="text-[9px] text-stone-400 font-semibold block">
@@ -228,7 +330,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     <i className="fa-solid fa-circle-check text-[9px]"></i> LUNAS
                   </span>
                 ) : order.paymentStatus === 'Booking Cash (Bayar di Lokasi)' ? (
-                  <span className="text-[10px] font-black text-emerald-900 bg-amber-100 px-2 py-0.5 rounded border border-[#D4AF37] inline-flex items-center gap-1">
+                  <span className="text-[10px] font-black text-emerald-900 bg-[#dcfce7] px-2 py-0.5 rounded border border-[#bbf7d0] inline-flex items-center gap-1">
                     <i className="fa-solid fa-money-bill-wave text-[9px]"></i> Booking Cash (Bayar di Lokasi)
                   </span>
                 ) : isLocked ? (
@@ -240,7 +342,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     <i className="fa-solid fa-xmark text-[9px]"></i> GAGAL
                   </span>
                 ) : (
-                  <span className="text-[10px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300">
+                  <span className="text-[10px] font-black text-amber-800 bg-[#f0fdf4] px-2 py-0.5 rounded border border-[#bbf7d0]">
                     ⏳ PENDING ({formatCountdown(remainingMs)})
                   </span>
                 )}
@@ -258,19 +360,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
               <div className="flex justify-between items-start gap-2 pt-1 border-t border-stone-100">
                 <span className="text-stone-500 flex-shrink-0">Layanan Terapi:</span>
-                <span className="font-extrabold text-[#0B261C] text-right leading-snug">
+                <span className="font-extrabold text-stone-900 text-right leading-snug">
                   {order.items}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Tanggal & Jam:</span>
-                <span className="font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
+                <span className="font-black text-stone-900 bg-[#dcfce7] px-2 py-0.5 rounded">
                   {order.datePretty} • {order.time} WIB
                 </span>
               </div>
               <div className="flex justify-between items-start gap-2">
                 <span className="text-stone-500 flex-shrink-0">Pembayaran Melalui:</span>
-                <span className="font-extrabold text-[#0B261C] text-right">
+                <span className="font-extrabold text-stone-900 text-right">
                   {order.paymentChannel || order.payMethod || methodInfo.label}
                 </span>
               </div>
@@ -282,7 +384,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     ? 'NMID QRIS Tujuan:'
                     : 'Rekening Tujuan:'}
                 </span>
-                <span className="font-mono font-black text-[11px] text-[#0B261C] text-right">
+                <span className="font-mono font-black text-[11px] text-stone-900 text-right">
                   {order.vaNumber || methodInfo.vaNumber}
                 </span>
               </div>
@@ -292,7 +394,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   className={`font-black text-[10px] px-2 py-0.5 rounded ${
                     isLocked
                       ? 'bg-stone-200 text-stone-800'
-                      : 'bg-amber-100 text-amber-900'
+                      : 'bg-[#dcfce7] text-stone-900'
                   }`}
                 >
                   {isLocked
@@ -305,7 +407,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               {(order.paymentProofImage || order.refundRequest?.proofImage) && (
                 <div className="bg-emerald-50/80 p-3 rounded-xl border-2 border-emerald-300 space-y-2 pt-2">
                   <div className="flex justify-between items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-black text-[#0B261C] flex items-center gap-1">
+                    <span className="text-[11px] font-black text-stone-900 flex items-center gap-1">
                       <i className="fa-solid fa-camera text-emerald-700"></i>
                       <span>Struk Screenshot Pembayaran Online:</span>
                     </span>
@@ -315,7 +417,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                         setZoomLevel(1);
                         setZoomProofOpen(true);
                       }}
-                      className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2.5 py-1 rounded-lg border border-[#D4AF37]/50"
+                      className="text-[10px] font-black bg-[#15803d] text-white px-2.5 py-1 rounded-lg border border-[#bbf7d0]"
                     >
                       🔍 Perbesar & Cek Keaslian
                     </button>
@@ -340,7 +442,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       alt="Struk Screenshot Pembayaran Pelanggan"
                       className="w-full h-full object-contain"
                     />
-                    <span className="absolute bottom-2 right-2 bg-black/80 text-[#D4AF37] text-[10px] font-black px-2.5 py-1 rounded-lg border border-[#D4AF37]/40">
+                    <span className="absolute bottom-2 right-2 bg-black/80 text-stone-900 text-[10px] font-black px-2.5 py-1 rounded-lg border border-[#bbf7d0]/40">
                       🔍 Klik Gambar untuk Zoom (Cek Asli/Palsu)
                     </span>
                   </div>
@@ -351,7 +453,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div className="bg-emerald-50/80 border border-emerald-200 p-2.5 rounded-xl space-y-1 mt-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="text-[10px] leading-snug">
-                    <span className="font-black text-[#0B261C] flex items-center gap-1">
+                    <span className="font-black text-stone-900 flex items-center gap-1">
                       <i className="fa-solid fa-location-dot text-red-600"></i>
                       <span>Alamat Lokasi Griya Ayu:</span>
                     </span>
@@ -361,7 +463,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     href={GRIYA_AYU_MAPS_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="tactile-btn flex-shrink-0 bg-[#0B261C] text-[#D4AF37] text-[9px] font-black px-2.5 py-1.5 rounded-lg flex items-center gap-1 shadow-xs border border-[#D4AF37]/60"
+                    className="tactile-btn flex-shrink-0 bg-[#15803d] text-white text-[9px] font-black px-2.5 py-1.5 rounded-lg flex items-center gap-1 shadow-xs border border-[#bbf7d0]"
                   >
                     <i className="fa-solid fa-map-location-dot"></i>
                     <span>Maps</span>
@@ -371,20 +473,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </div>
 
             {/* Total Box */}
-            <div className="bg-[#0B261C] text-white p-3 rounded-xl flex justify-between items-center border border-[#D4AF37]/40">
+            <div className="bg-emerald-600 text-white p-3.5 rounded-xl flex justify-between items-center shadow-sm">
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-emerald-300 font-bold block">
+                <span className="text-[9px] uppercase tracking-wider text-emerald-100 font-bold block">
                   Total Pembayaran
                 </span>
-                <span className="text-base font-black text-[#D4AF37]">
+                <span className="text-base font-black text-white">
                   {formatRupiah(order.total)}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[9px] bg-emerald-800 text-emerald-200 px-2 py-0.5 rounded font-bold block">
+                <span className="text-[9px] bg-emerald-700 text-emerald-50 px-2 py-0.5 rounded font-bold block">
                   Reward Member
                 </span>
-                <span className="text-xs font-black text-amber-300">+{order.ptsEarned} Poin</span>
+                <span className="text-xs font-black text-white">+{order.ptsEarned} Poin</span>
               </div>
             </div>
 
@@ -409,18 +511,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* JIKA PEMBAYARAN MASIH PENDING (< 20 MENIT): PILIH 3 METODE & SELESAIKAN PEMBAYARAN */}
             {!isLocked && !isAdmin && !isFailed && !isExpired && (
-              <div className="pt-2 border-t-2 border-dashed border-amber-300 space-y-3">
+              <div className="pt-2 border-t-2 border-dashed border-[#bbf7d0] space-y-3">
                 {/* Timer 20 Menit Selalu Tampil Selama Pending */}
-                <div className="bg-amber-50 border border-amber-300 p-2.5 rounded-xl flex justify-between items-center">
+                <div className="bg-[#f0fdf4] border border-[#bbf7d0] p-2.5 rounded-xl flex justify-between items-center">
                   <div>
-                    <span className="text-[10px] font-black text-amber-950 block">
+                    <span className="text-[10px] font-black text-stone-900 block">
                       ⏳ Batas Waktu Pembayaran (20 Menit)
                     </span>
                     <span className="text-[9px] text-amber-800">
                       Selesaikan pembayaran sebelum waktu habis untuk kunci jam {order.time} WIB:
                     </span>
                   </div>
-                  <span className="font-mono font-black text-xs bg-[#0B261C] text-[#D4AF37] px-2 py-1 rounded-lg">
+                  <span className="font-mono font-black text-xs bg-[#15803d] text-white px-2 py-1 rounded-lg">
                     {formatCountdown(remainingMs)}
                   </span>
                 </div>
@@ -440,7 +542,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       onClick={() => handleSwitchMethodInReceipt(m.id)}
                       className={`py-2 px-1.5 rounded-xl border transition ${
                         selectedType === m.id
-                          ? 'bg-[#0B261C] text-[#D4AF37] border-[#D4AF37]'
+                          ? 'bg-[#15803d] text-white border-[#bbf7d0]'
                           : 'bg-stone-50 text-stone-700 border-stone-300'
                       }`}
                     >
@@ -453,7 +555,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   <div className="bg-[#00AED6] p-2.5 rounded-2xl text-center space-y-1.5 border border-cyan-400">
                     <div className="flex justify-between items-center text-white px-1">
                       <span className="text-[10px] font-black">QRIS {GRIYA_AYU_QRIS_MERCHANT}</span>
-                      <span className="text-[9px] bg-white text-[#0B261C] font-black px-2 py-0.5 rounded-full">
+                      <span className="text-[9px] bg-white text-stone-900 font-black px-2 py-0.5 rounded-full">
                         {formatRupiah(order.total)}
                       </span>
                     </div>
@@ -475,10 +577,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                         className="bg-stone-50 p-2.5 rounded-xl border border-stone-200 flex justify-between items-center"
                       >
                         <div>
-                          <span className="text-[9px] font-black bg-[#0B261C] text-[#D4AF37] px-2 py-0.5 rounded">
+                          <span className="text-[9px] font-black bg-[#15803d] text-white px-2 py-0.5 rounded">
                             {acc.bankName}
                           </span>
-                          <p className="font-mono text-xs font-black text-[#0B261C] tracking-wider mt-1">
+                          <p className="font-mono text-xs font-black text-stone-900 tracking-wider mt-1">
                             {acc.accountNumberFormatted}
                           </p>
                           <p className="text-[10px] text-stone-600 font-bold">
@@ -491,7 +593,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                             onClick={() =>
                               onCopyText(acc.accountNumber, `No. Rekening ${acc.bankName}`)
                             }
-                            className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-[10px] font-black px-2.5 py-1.5 rounded-lg"
+                            className="tactile-btn bg-[#15803d] text-white text-[10px] font-black px-2.5 py-1.5 rounded-lg"
                           >
                             <i className="fa-regular fa-copy mr-1"></i>Salin
                           </button>
@@ -503,11 +605,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
                 {/* Upload Bukti Transfer / Screenshot QRIS di Struk Pending (Hanya untuk QRIS/TF) */}
                 {!isCashSelected && (
-                  <div className="bg-stone-50 p-3 rounded-xl border border-[#D4AF37] space-y-2">
+                  <div className="bg-stone-50 p-3 rounded-xl border border-[#bbf7d0] space-y-2">
                     <div>
                       <label
                         htmlFor="receiptChannelSelect"
-                        className="text-[10px] font-black text-[#0B261C] block mb-1"
+                        className="text-[10px] font-black text-stone-900 block mb-1"
                       >
                         Pembayaran Melalui Aplikasi / Bank Apa:
                       </label>
@@ -528,7 +630,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       </select>
                     </div>
 
-                    <span className="text-[11px] font-black text-[#0B261C] block pt-1">
+                    <span className="text-[11px] font-black text-stone-900 block pt-1">
                       Upload Struk Screenshot Pembayaran <span className="text-red-600">*</span>
                     </span>
                     <input
@@ -557,10 +659,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     ) : (
                       <label
                         htmlFor="receiptProofInput"
-                        className="tactile-btn w-full border-2 border-dashed border-[#D4AF37] bg-amber-50/50 rounded-xl p-3 flex flex-col items-center justify-center gap-1 cursor-pointer text-center"
+                        className="tactile-btn w-full border-2 border-dashed border-[#bbf7d0] bg-[#f0fdf4]/50 rounded-xl p-3 flex flex-col items-center justify-center gap-1 cursor-pointer text-center"
                       >
-                        <i className="fa-solid fa-cloud-arrow-up text-base text-[#0B261C]"></i>
-                        <span className="font-black text-[#0B261C] text-[11px]">
+                        <i className="fa-solid fa-cloud-arrow-up text-base text-stone-900"></i>
+                        <span className="font-black text-stone-900 text-[11px]">
                           Upload Struk Screenshot Pembayaran
                         </span>
                       </label>
@@ -573,8 +675,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 )}
 
                 {isCashSelected && (
-                  <div className="bg-amber-50 p-3 rounded-xl border border-amber-300 text-[11px] text-stone-700 leading-relaxed">
-                    <b className="text-[#0B261C] block mb-0.5">
+                  <div className="bg-[#f0fdf4] p-3 rounded-xl border border-[#bbf7d0] text-[11px] text-stone-700 leading-relaxed">
+                    <b className="text-stone-900 block mb-0.5">
                       💵 Cash / Bayar Langsung Saat Kedatangan
                     </b>
                     Pembayaran sebesar <b>{formatRupiah(order.total)}</b> dilakukan langsung di
@@ -586,7 +688,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   <button
                     type="button"
                     onClick={handlePayNowInReceipt}
-                    className="tactile-btn gold-shimmer-card w-full min-h-[48px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs uppercase tracking-wide shadow-md border border-amber-200 flex items-center justify-center gap-2 text-center"
+                    className="tactile-btn w-full min-h-[48px] bg-[#15803d] hover:bg-[#166534] text-white font-black py-3 px-4 rounded-2xl text-xs uppercase tracking-wide shadow-md border border-[#dcfce7] flex items-center justify-center gap-2 text-center"
                   >
                     <i className="fa-solid fa-lock"></i>
                     <span>
@@ -605,12 +707,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             )}
 
             {isLocked && (
-              <div className="text-center pt-1">
-                <p className="text-[11px] text-emerald-900 font-bold leading-snug bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
+              <div className="space-y-2 pt-1">
+                <p className="text-[11px] text-emerald-900 font-bold leading-snug bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 text-center">
                   <i className="fa-solid fa-circle-check mr-1.5 text-emerald-600"></i>
                   Pembayaran <b>BERHASIL</b> & jadwal sesi <b>{order.time} WIB</b> telah dikunci
-                  secara permanen (<b>{order.paymentStatus}</b>). Klik tombol WhatsApp di bawah untuk
-                  mengirim bukti booking ke Admin.
+                  secara permanen (<b>{order.paymentStatus}</b>).
+                </p>
+                <p className="text-[11px] text-emerald-800 font-semibold leading-snug bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200 flex items-start gap-2">
+                  <i className="fa-brands fa-whatsapp text-emerald-600 text-sm mt-0.5 flex-shrink-0"></i>
+                  <span>
+                    Salinan struk digital telah dikirim otomatis ke WhatsApp Anda (<b>{order.wa}</b>).
+                    Jika perlu konfirmasi tambahan, klik tombol di bawah untuk chat langsung dengan
+                    Admin operasional ({GRIYA_AYU_ADMIN_PHONE_DISPLAY}).
+                  </span>
                 </p>
               </div>
             )}
@@ -623,17 +732,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 href={adminToCustomerConfirmation.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tactile-btn gold-shimmer-card flex items-center justify-center gap-2 w-full min-h-[48px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-3 px-4 rounded-2xl text-xs shadow-lg uppercase tracking-wider"
+                className="tactile-btn flex items-center justify-center gap-2 w-full min-h-[48px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-3 px-4 rounded-2xl text-xs shadow-md uppercase tracking-wider"
               >
                 <i className="fa-brands fa-whatsapp text-base"></i>
                 <span>ACC & Kirim Konfirmasi WA ke Pelanggan</span>
               </a>
             ) : isLocked ? (
               <a
-                href={customerToAdminBookingWa.url}
+                href={adminOperationalWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tactile-btn gold-shimmer-card flex items-center justify-center gap-2 w-full min-h-[50px] bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm shadow-lg uppercase tracking-wide border border-emerald-400 text-center"
+                className="tactile-btn flex items-center justify-center gap-2 w-full min-h-[50px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3.5 px-4 rounded-2xl text-xs sm:text-sm shadow-md uppercase tracking-wide text-center"
               >
                 <i className="fa-brands fa-whatsapp text-lg flex-shrink-0"></i>
                 <span>Kirim Bukti Booking ke WhatsApp Admin</span>
@@ -661,9 +770,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             className="max-w-md w-full mx-auto flex flex-col h-full space-y-2.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#0B261C] border border-[#D4AF37] rounded-2xl p-3 text-white flex justify-between items-start gap-2">
+            <div className="bg-[#15803d] border border-[#bbf7d0] rounded-2xl p-3 text-white flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-black uppercase text-[#D4AF37] block">
+                <span className="text-[10px] font-black uppercase text-stone-900 block">
                   Cek Keaslian Struk Screenshot Pembayaran
                 </span>
                 <p className="text-xs font-black truncate mt-0.5">
@@ -691,7 +800,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   onClick={() => setZoomLevel(z)}
                   className={`px-2.5 py-1 rounded-lg transition ${
                     zoomLevel === z
-                      ? 'bg-[#D4AF37] text-[#0B261C]'
+                      ? 'bg-[#15803d] text-white'
                       : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
                   }`}
                 >
@@ -715,7 +824,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <button
               type="button"
               onClick={() => setZoomProofOpen(false)}
-              className="tactile-btn w-full bg-[#D4AF37] text-[#0B261C] font-black py-3 rounded-2xl text-xs"
+              className="tactile-btn w-full bg-[#15803d] text-white font-black py-3 rounded-2xl text-xs"
             >
               Tutup Zoom Screenshot
             </button>

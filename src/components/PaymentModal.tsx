@@ -140,128 +140,80 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-0 sm:p-3.5 backdrop-blur-sm animate-fade">
-      <div className="bg-[#F9F6F0] rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[94vh] overflow-y-auto p-4 shadow-2xl border-t-4 sm:border-2 border-[#D4AF37] space-y-3.5 animate-modal-pop">
-        {/* Header Modal */}
-        <div className="flex justify-between items-start border-b border-stone-200 pb-2.5">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[9px] font-black uppercase tracking-wider bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded">
-                Sistem Cepat-Cepatan • Kunci Jam
-              </span>
-              <span className="text-[9px] font-mono font-black bg-[#0B261C] text-[#D4AF37] px-2 py-0.5 rounded">
-                #GA-{String(order.id).slice(-6)}
-              </span>
-            </div>
-            <h2 className="text-sm font-extrabold text-[#0B261C] mt-1">
-              Pembayaran & Konfirmasi Pesanan Griya Ayu
-            </h2>
-          </div>
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-xs animate-fade">
+      <div className="bg-[#FAFAF8] rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[94vh] overflow-y-auto p-4 sm:p-5 shadow-2xl border border-stone-200 space-y-3.5 animate-modal-pop">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={onCloseWithoutPaying}
-            aria-label="Tutup Pembayaran Sementara"
-            className="tactile-btn w-7 h-7 rounded-full bg-stone-200 text-stone-700 font-bold text-xs flex items-center justify-center hover:bg-stone-300"
+            aria-label="Kembali"
+            className="tactile-btn w-8 h-8 rounded-full bg-white border border-stone-200 text-stone-700 flex items-center justify-center hover:bg-stone-100"
           >
-            <i className="fa-solid fa-xmark"></i>
+            <i className="fa-solid fa-chevron-left text-xs"></i>
           </button>
+          <div className="text-center">
+            <h2 className="text-sm font-extrabold text-stone-900">Pembayaran</h2>
+            <p className="text-[10px] font-mono text-stone-500">
+              #GA-{String(order.id).slice(-6)} • {order.datePretty} ({order.time} WIB)
+            </p>
+          </div>
+          {!isCashMethod ? (
+            <span
+              data-testid="payment-status-badge"
+              className={`font-mono font-bold text-[11px] px-2.5 py-1 rounded-full border ${
+                localStatus === 'Gagal'
+                  ? 'bg-red-50 text-red-700 border-red-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              {formatCountdown(remainingMs)}
+            </span>
+          ) : (
+            <div className="w-8" />
+          )}
         </div>
 
-        {/* BANNER TIMER 20 MENIT (HANYA TAMPIL JIKA PILIH QRIS ATAU TRANSFER BANK) */}
-        {!isCashMethod && (
-          <div className="rounded-2xl overflow-hidden border-2 border-[#D4AF37] shadow-sm animate-fade">
-            <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-[#0B261C] px-3 py-2 flex justify-between items-center">
-              <div className="flex items-center gap-1.5">
-                <i className="fa-solid fa-stopwatch text-sm animate-bounce"></i>
-                <div>
-                  <span className="text-[9px] font-black uppercase block leading-none">
-                    Countdown Timer Pembayaran (20 Menit)
-                  </span>
-                  <span className="text-[10px] font-bold leading-tight">
-                    Selesaikan pembayaran & unggah bukti untuk kunci jam {order.time} WIB
-                  </span>
-                </div>
-              </div>
-              <div className="bg-[#0B261C] text-[#D4AF37] font-mono font-black text-sm px-2.5 py-1 rounded-xl border border-[#D4AF37] shadow-xs">
-                {formatCountdown(remainingMs)}
-              </div>
-            </div>
-
-            <div className="bg-white px-3 py-2 flex justify-between items-center border-t border-stone-200">
-              <span className="text-[10px] font-black text-stone-600 uppercase">
-                Status Pesanan:
-              </span>
-              {localStatus === 'Locked' && (
-                <span
-                  data-testid="payment-status-badge"
-                  className="text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-400 px-2.5 py-0.5 rounded-full flex items-center gap-1"
-                >
-                  <i className="fa-solid fa-circle-check text-emerald-600"></i>
-                  <span>Menunggu Verifikasi Admin (Jam Terkunci)</span>
-                </span>
-              )}
-              {localStatus === 'Gagal' && (
-                <span
-                  data-testid="payment-status-badge"
-                  className="text-[10px] font-black bg-red-100 text-red-800 border border-red-400 px-2.5 py-0.5 rounded-full flex items-center gap-1"
-                >
-                  <i className="fa-solid fa-circle-xmark text-red-600"></i>
-                  <span>GAGAL (Coba Lagi)</span>
-                </span>
-              )}
-              {localStatus === 'Pending' && (
-                <span
-                  data-testid="payment-status-badge"
-                  className="text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-400 px-2.5 py-0.5 rounded-full flex items-center gap-1"
-                >
-                  <i className="fa-solid fa-clock text-amber-600"></i>
-                  <span>PENDING (Menunggu Bukti Bayar)</span>
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* NOMINAL TAGIHAN OTOMATIS */}
-        <div className="bg-[#0B261C] text-white p-3.5 rounded-2xl border border-[#D4AF37]/60 flex justify-between items-center gold-shimmer-card shadow-md">
+        {/* Ringkasan Total */}
+        <div className="bg-white rounded-2xl border border-stone-200 px-4 py-3 flex items-center justify-between shadow-2xs">
           <div>
-            <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-800 text-emerald-200 px-2 py-0.5 rounded border border-emerald-600 inline-flex items-center gap-1 mb-0.5">
-              <i className="fa-solid fa-check text-[8px]"></i> Total Tagihan Resmi
-            </span>
-            <p className="text-xl font-black text-[#D4AF37] leading-tight">
+            <span className="text-[11px] text-stone-500 block">Total Pembayaran</span>
+            <span className="text-lg font-black text-stone-900">
               {formatRupiah(order.total)}
-            </p>
-            <p className="text-[10px] text-white/90 mt-0.5">
-              {order.datePretty} • Jam <b>{order.time} WIB</b>
-            </p>
+            </span>
           </div>
           <button
             type="button"
             onClick={() => onCopyText(String(order.total), 'Nominal Pembayaran')}
-            className="tactile-btn bg-white/15 hover:bg-white/25 text-[#D4AF37] border border-[#D4AF37]/50 text-[10px] font-black px-3 py-1.5 rounded-xl"
+            className="tactile-btn text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-full"
           >
             Salin Nominal
           </button>
         </div>
 
-        {/* PILIH 3 METODE PEMBAYARAN: QRIS, TRANSFER BANK, CASH / DI TEMPAT */}
-        <div>
-          <label className="text-[11px] font-black text-stone-800 block mb-1.5">
-            Pilih Metode Pembayaran:
+        {/* Pilih Metode Pembayaran (Radio List Card Minimalis) */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-bold text-stone-900 block">
+            Pilih Metode Pembayaran
           </label>
-          <div className="grid grid-cols-3 gap-2 text-[11px] font-black">
+          <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden shadow-2xs">
             {(
               [
-                { id: 'qris', label: 'QRIS', sub: 'Griya Ayu', icon: 'fa-solid fa-qrcode' },
+                {
+                  id: 'qris',
+                  label: 'QRIS (Scan & Upload Bukti)',
+                  sub: 'GoPay / OVO / M-Banking',
+                  icon: 'fa-solid fa-qrcode',
+                },
                 {
                   id: 'bank_transfer',
-                  label: 'Transfer Bank',
+                  label: 'Transfer Bank Manual',
                   sub: 'BCA / Mandiri',
                   icon: 'fa-solid fa-building-columns',
                 },
                 {
                   id: 'cash',
-                  label: 'Cash / Di Tempat',
+                  label: 'Cash / Bayar di Tempat',
                   sub: 'Bayar di Lokasi',
                   icon: 'fa-solid fa-money-bill-wave',
                 },
@@ -273,19 +225,28 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   key={m.id}
                   type="button"
                   onClick={() => handleSelectMethod(m.id)}
-                  className={`tactile-btn py-2 px-1.5 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition ${
-                    isActive
-                      ? 'border-[#D4AF37] bg-[#0B261C] text-[#D4AF37] shadow-xs'
-                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
+                  className={`w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left transition ${
+                    isActive ? 'bg-emerald-50/60' : 'bg-white hover:bg-stone-50'
                   }`}
                 >
-                  <i className={m.icon}></i>
-                  <span className="leading-tight">{m.label}</span>
-                  <span
-                    className={`text-[9px] font-bold ${
-                      isActive ? 'text-emerald-200' : 'text-stone-400'
-                    }`}
-                  >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                        isActive ? 'border-emerald-600' : 'border-stone-300'
+                      }`}
+                    >
+                      {isActive && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-600 block"></span>
+                      )}
+                    </span>
+                    <i
+                      className={`${m.icon} text-sm w-5 text-center ${
+                        isActive ? 'text-emerald-700' : 'text-stone-500'
+                      }`}
+                    ></i>
+                    <span className="text-xs font-bold text-stone-900 truncate">{m.label}</span>
+                  </div>
+                  <span className="text-[10px] font-medium text-stone-400 flex-shrink-0">
                     {m.sub}
                   </span>
                 </button>
@@ -296,72 +257,54 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         {/* TAMPILAN METODE 1: QRIS RESMI GRIYA AYU */}
         {activeMethodType === 'qris' && (
-          <div key="modal-qris" className="space-y-3 animate-fade">
-            <div className="max-w-[300px] mx-auto rounded-2xl overflow-hidden shadow-md border-2 border-[#00AED6] bg-[#00AED6] p-2.5 text-center space-y-2">
-              <div className="flex justify-between items-center text-white px-1">
-                <span className="text-[10px] font-black uppercase">QRIS {GRIYA_AYU_QRIS_MERCHANT}</span>
-                <span className="text-[10px] font-black bg-white text-[#0B261C] px-2 py-0.5 rounded-full">
-                  {formatRupiah(order.total)}
-                </span>
-              </div>
-              <div className="bg-white rounded-xl overflow-hidden shadow-inner w-full max-w-[260px] mx-auto">
-                <img
-                  src={GRIYA_AYU_QRIS_IMAGE}
-                  alt={`QRIS ${GRIYA_AYU_QRIS_MERCHANT}`}
-                  className="w-full h-auto object-contain block mx-auto"
-                />
-              </div>
+          <div
+            key="modal-qris"
+            className="bg-white rounded-2xl border border-stone-200 p-3 space-y-2 shadow-2xs animate-fade"
+          >
+            <div className="flex items-center justify-between text-[11px] gap-2">
+              <span className="font-bold text-stone-900 truncate">{GRIYA_AYU_QRIS_MERCHANT}</span>
+              <button
+                type="button"
+                onClick={() => onCopyText(GRIYA_AYU_QRIS_NMID, 'NMID QRIS')}
+                className="font-mono text-[10px] font-bold text-stone-600 bg-stone-100 hover:bg-stone-200 px-2 py-0.5 rounded-full flex-shrink-0"
+              >
+                NMID: {GRIYA_AYU_QRIS_NMID} (Salin)
+              </button>
             </div>
-
-            <div className="bg-white p-3 rounded-2xl border border-stone-200 space-y-1.5 text-[11px]">
-              <div className="flex justify-between items-center">
-                <span className="text-stone-500">Merchant QRIS:</span>
-                <span className="font-black text-[#0B261C]">{GRIYA_AYU_QRIS_MERCHANT}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-stone-500">NMID QRIS:</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-black text-stone-800">
-                    {GRIYA_AYU_QRIS_NMID} (A01)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onCopyText(GRIYA_AYU_QRIS_NMID, 'NMID QRIS')}
-                    className="text-[10px] font-black bg-stone-100 text-stone-800 px-2 py-0.5 rounded"
-                  >
-                    Salin
-                  </button>
-                </div>
-              </div>
+            <div className="bg-stone-50 rounded-xl p-2 border border-stone-100 max-w-[195px] mx-auto">
+              <img
+                src={GRIYA_AYU_QRIS_IMAGE}
+                alt={`QRIS ${GRIYA_AYU_QRIS_MERCHANT}`}
+                className="w-full h-auto object-contain block mx-auto rounded-lg"
+              />
             </div>
           </div>
         )}
 
         {/* TAMPILAN METODE 2: TRANSFER BANK (BCA / MANDIRI) */}
         {activeMethodType === 'bank_transfer' && (
-          <div key="modal-bank" className="space-y-2.5 animate-fade">
+          <div
+            key="modal-bank"
+            className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden shadow-2xs animate-fade"
+          >
             {GRIYA_AYU_BANK_ACCOUNTS.map((acc) => (
-              <div
-                key={acc.id}
-                className="bg-white p-3.5 rounded-2xl border-2 border-stone-200 flex justify-between items-center gap-2 shadow-xs"
-              >
+              <div key={acc.id} className="px-3.5 py-2.5 flex justify-between items-center gap-2">
                 <div>
-                  <span className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2 py-0.5 rounded">
-                    {acc.bankName}
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase">
+                    {acc.bankName} • a.n. {acc.accountHolder}
                   </span>
-                  <p className="text-sm font-black text-[#0B261C] font-mono tracking-wider mt-1">
+                  <p className="text-sm font-black text-stone-900 font-mono tracking-wide">
                     {acc.accountNumberFormatted}
                   </p>
-                  <p className="text-[11px] text-stone-600 font-bold">a.n. {acc.accountHolder}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
                     onCopyText(acc.accountNumber, `No. Rekening ${acc.bankName}`)
                   }
-                  className="tactile-btn bg-[#0B261C] text-[#D4AF37] text-[10px] font-black px-3 py-2 rounded-xl flex items-center gap-1"
+                  className="tactile-btn bg-stone-100 hover:bg-stone-200 text-stone-800 text-[11px] font-bold px-3 py-1.5 rounded-full"
                 >
-                  <i className="fa-regular fa-copy"></i> Salin No. Rek
+                  Salin
                 </button>
               </div>
             ))}
@@ -370,46 +313,34 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         {/* KOTAK UPLOAD BUKTI TRANSFER / SCREENSHOT QRIS (WAJIB UNTUK QRIS & TRANSFER BANK) */}
         {!isCashMethod && (
-          <div className="bg-white p-3.5 rounded-2xl border-2 border-[#D4AF37] space-y-2.5 shadow-xs animate-fade">
-            <div className="space-y-1">
+          <div className="bg-white p-3.5 rounded-2xl border border-stone-200 space-y-2.5 shadow-2xs animate-fade">
+            <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="modalPaymentChannelSelect"
-                className="text-[11px] font-black text-[#0B261C] block"
+                className="text-[11px] font-bold text-stone-900"
               >
-                Pembayaran Melalui Aplikasi / Bank Apa:
+                Sumber Dana & Bukti Transfer <span className="text-red-600">*</span>
               </label>
-              <select
-                id="modalPaymentChannelSelect"
-                value={selectedChannel}
-                onChange={(e) => setSelectedChannel(e.target.value)}
-                className="w-full bg-stone-50 border border-stone-300 text-stone-900 text-xs font-bold p-2 rounded-xl"
-              >
-                {(activeMethodType === 'qris'
-                  ? QRIS_PAYMENT_CHANNELS
-                  : BANK_TRANSFER_CHANNELS
-                ).map((ch) => (
-                  <option key={ch} value={ch}>
-                    {ch}
-                  </option>
-                ))}
-              </select>
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                Wajib Upload
+              </span>
             </div>
 
-            <div className="flex justify-between items-center pt-1">
-              <span className="text-xs font-black text-[#0B261C] flex items-center gap-1.5">
-                <i className="fa-solid fa-file-arrow-up text-amber-600"></i>
-                <span>
-                  Upload Struk Screenshot Pembayaran <span className="text-red-600">*</span>
-                </span>
-              </span>
-              <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
-                Wajib Diunggah
-              </span>
-            </div>
-            <p className="text-[11px] text-stone-500 leading-relaxed">
-              Unggah foto / screenshot bukti pembayaran Anda sebelum menekan tombol kunci jadwal di
-              bawah.
-            </p>
+            <select
+              id="modalPaymentChannelSelect"
+              value={selectedChannel}
+              onChange={(e) => setSelectedChannel(e.target.value)}
+              className="w-full bg-stone-50 border border-stone-200 text-stone-900 text-xs font-semibold p-2.5 rounded-xl"
+            >
+              {(activeMethodType === 'qris'
+                ? QRIS_PAYMENT_CHANNELS
+                : BANK_TRANSFER_CHANNELS
+              ).map((ch) => (
+                <option key={ch} value={ch}>
+                  {ch}
+                </option>
+              ))}
+            </select>
 
             <input
               type="file"
@@ -420,95 +351,84 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             />
 
             {proofImage ? (
-              <div className="space-y-2">
-                <div className="relative h-44 w-full rounded-xl overflow-hidden border-2 border-emerald-500 bg-stone-900">
+              <div className="flex items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-200 rounded-xl p-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src={proofImage}
-                    alt="Preview Bukti Transfer / QRIS"
-                    className="w-full h-full object-contain"
+                    alt="Preview Bukti Transfer"
+                    className="w-11 h-11 rounded-lg object-cover border border-emerald-300 flex-shrink-0"
                   />
-                  <span className="absolute top-2 left-2 bg-emerald-700 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow">
-                    ✓ Bukti Pembayaran Siap Dikirim
-                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-stone-900 truncate">
+                      Bukti pembayaran siap
+                    </p>
+                    <p className="text-[10px] text-emerald-700 font-semibold">
+                      Screenshot terlampir ✓
+                    </p>
+                  </div>
                 </div>
                 <label
                   htmlFor="paymentModalProofInput"
-                  className="tactile-btn w-full bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold py-2 rounded-xl text-center text-xs block cursor-pointer border border-stone-300"
+                  className="tactile-btn text-[11px] font-bold text-stone-700 bg-white border border-stone-200 px-2.5 py-1.5 rounded-full cursor-pointer flex-shrink-0"
                 >
-                  <i className="fa-solid fa-camera-rotate mr-1.5"></i>
-                  Ganti Foto Bukti Pembayaran
+                  Ganti
                 </label>
               </div>
             ) : (
               <label
                 htmlFor="paymentModalProofInput"
-                className="tactile-btn w-full min-h-[84px] border-2 border-dashed border-[#D4AF37] bg-amber-50/60 hover:bg-amber-50 rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-center"
+                className="tactile-btn w-full border border-dashed border-stone-300 bg-stone-50 hover:bg-emerald-50/50 rounded-xl py-3 px-3 flex items-center justify-center gap-2 cursor-pointer text-center"
               >
-                <i className="fa-solid fa-cloud-arrow-up text-xl text-[#0B261C]"></i>
-                <span className="font-black text-[#0B261C] text-xs">
-                  Klik untuk Upload Bukti Transfer / Screenshot QRIS
-                </span>
-                <span className="text-[10px] text-stone-500">
-                  Pilih gambar screenshot dari galeri HP Anda
+                <i className="fa-solid fa-cloud-arrow-up text-sm text-emerald-600"></i>
+                <span className="font-bold text-stone-800 text-xs">
+                  Upload Bukti Transfer / Screenshot QRIS
                 </span>
               </label>
             )}
 
             {proofError && (
-              <div className="bg-red-50 border border-red-300 text-red-700 px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5">
-                <i className="fa-solid fa-circle-exclamation text-red-600 flex-shrink-0"></i>
+              <p className="text-[11px] font-bold text-red-600 flex items-center gap-1.5">
+                <i className="fa-solid fa-circle-exclamation"></i>
                 <span>{proofError}</span>
-              </div>
+              </p>
             )}
           </div>
         )}
 
-        {/* TAMPILAN METODE 3: CASH / BAYAR DI TEMPAT (TANPA TIMER & TANPA FORM UPLOAD BUKTI) */}
+        {/* TAMPILAN METODE 3: CASH / BAYAR DI TEMPAT */}
         {isCashMethod && (
           <div
             key="modal-cash"
-            className="bg-amber-50 p-3.5 rounded-2xl border-2 border-[#D4AF37] space-y-2 text-xs animate-fade"
+            className="bg-white p-3.5 rounded-2xl border border-stone-200 text-xs text-stone-600 leading-relaxed shadow-2xs animate-fade"
           >
-            <div className="flex items-center gap-2">
-              <i className="fa-solid fa-money-bill-wave text-amber-800 text-base"></i>
-              <span className="font-black text-[#0B261C]">
-                Cash / Bayar Langsung di Lokasi Saat Kedatangan
-              </span>
-            </div>
-            <p className="text-[11px] text-stone-700 leading-relaxed">
-              Siapkan pembayaran tunai sebesar <b>{formatRupiah(order.total)}</b> saat tiba di{' '}
-              <b>{GRIYA_AYU_ADDRESS}</b> pada jadwal <b>{order.datePretty} • {order.time} WIB</b>.
-            </p>
+            Siapkan pembayaran tunai <b className="text-stone-900">{formatRupiah(order.total)}</b>{' '}
+            saat tiba di <b className="text-stone-900">{GRIYA_AYU_ADDRESS}</b>.
           </div>
         )}
 
-        {/* SATU TOMBOL UTAMA KONFIRMASI DINAMIS SESUAI METODE PEMBAYARAN */}
-        <div className="pt-1 space-y-2">
+        {/* TOMBOL UTAMA PILL */}
+        <div className="space-y-2 pt-0.5">
           <button
             type="button"
             onClick={handleConfirmPaid}
-            className={`tactile-btn gold-shimmer-card w-full min-h-[52px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3.5 px-4 rounded-2xl shadow-lg border border-amber-200 text-xs uppercase tracking-wide flex items-center justify-center gap-2 text-center leading-snug ${
-              !isCashMethod && !proofImage ? 'opacity-90' : ''
-            }`}
+            className="tactile-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-5 rounded-full shadow-md text-xs sm:text-sm flex items-center justify-center gap-2"
           >
-            <i className="fa-solid fa-lock text-sm flex-shrink-0"></i>
             <span>
-              {isCashMethod
-                ? 'BOOKING & KUNCI JADWAL (BAYAR DI TEMPAT)'
-                : 'SAYA SUDAH BAYAR & KIRIM BUKTI (KUNCI JADWAL)'}
+              {isCashMethod ? 'Konfirmasi Booking' : 'Bayar & Kunci Jadwal'}
             </span>
+            <i className="fa-solid fa-arrow-right text-xs"></i>
           </button>
 
-          <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-            {isCashMethod
-              ? 'Klik tombol di atas untuk mengunci slot jam secara permanen dan menerbitkan Struk Digital. Pembayaran dilakukan di kasir saat kedatangan.'
-              : `Unggah gambar bukti pembayaran lalu klik tombol di atas untuk mengunci slot jam ${order.time} WIB secara permanen dan membuka Struk Digital.`}
+          <p className="text-[10px] text-stone-400 text-center flex items-center justify-center gap-1">
+            <i className="fa-solid fa-lock text-[9px]"></i>
+            <span>
+              {isCashMethod
+                ? 'Slot jam langsung terkunci untuk Anda'
+                : 'Pembayaran manual diverifikasi Admin • Batas waktu 20 menit'}
+            </span>
           </p>
         </div>
       </div>
     </div>
   );
 };
-
-
-

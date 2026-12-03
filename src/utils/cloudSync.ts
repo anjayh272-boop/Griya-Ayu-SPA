@@ -12,8 +12,10 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase.ts';
 import {
   AppNotification,
   BookingOrder,
+  HomePromoBanner,
   PointReward,
   ServiceItem,
+  ServiceLocationAvailability,
   TimeSlot,
   User,
 } from '../types/index.ts';
@@ -36,27 +38,114 @@ export interface GlobalSpaSettingsDoc {
   pointRewards?: PointReward[];
   singleServices?: ServiceItem[];
   packageServices?: ServiceItem[];
+  serviceAvailability?: ServiceLocationAvailability;
+  homePromoBanner?: HomePromoBanner;
   updatedAt?: number;
 }
 
 const MAX_IMAGE_CHARS = 700_000;
+const NEW_BOOKING_DISPATCH_STORAGE_KEY = 'griya_dispatched_new_bookings_v1';
+const dispatchedNewBookingIds = new Set<number>();
+
+function hasDispatchedNewBooking(orderId: number): boolean {
+  if (dispatchedNewBookingIds.has(orderId)) return true;
+  try {
+    const raw = sessionStorage.getItem(NEW_BOOKING_DISPATCH_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.includes(orderId);
+  } catch {
+    return false;
+  }
+}
+
+function markNewBookingDispatched(orderId: number): void {
+  dispatchedNewBookingIds.add(orderId);
+  try {
+    const raw = sessionStorage.getItem(NEW_BOOKING_DISPATCH_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const next = Array.isArray(parsed) ? [...new Set([...parsed, orderId])].slice(-100) : [orderId];
+    sessionStorage.setItem(NEW_BOOKING_DISPATCH_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Non-fatal
+  }
+}
+
+function inferBookingLocation(items: string): string {
+  return /home\s*service/i.test(items || '')
+    ? 'Home Service'
+    : 'Studio Griya Ayu (Perumahan Graha Cipta 5 Blok E7 No.3)';
+}
+
+function isConfirmedNewBooking(order: BookingOrder): boolean {
+  if (!order || !order.id) return false;
+  if (
+    order.status === 'Cancelled' ||
+    order.status === 'Completed' ||
+    order.status === 'Refund_Requested' ||
+    order.status === 'Refund_Completed' ||
+    order.status === 'Pending_Payment'
+  ) {
+    return false;
+  }
+  return order.status === 'Paid' || order.status === 'Verified';
+}
+
+async function notifyNewBookingGateway(order: BookingOrder): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (!isConfirmedNewBooking(order)) return;
+  if (hasDispatchedNewBooking(order.id)) return;
+
+  markNewBookingDispatched(order.id);
+
+  try {
+    await fetch('/api/new-booking', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: order.id,
+        customerName: order.customer,
+        phone: order.wa,
+        serviceName: order.items,
+        date: order.date,
+        time: order.time,
+        location: inferBookingLocation(order.items),
+        paymentMethod: order.paymentChannel || order.payMethod,
+        totalPrice: order.total,
+      }),
+    });
+  } catch {
+    // Non-fatal: pengiriman WA otomatis berjalan di latar belakang
+  }
+}
 
 function stripUndefined<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
+function resolveCustomerDocId(rawPhone: string, googleUid?: string): string {
+  const digits = normalizePhoneDigits(rawPhone || '');
+  if (digits.length >= 5) return digits.slice(0, 30);
+  const safeRaw = (rawPhone || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 30);
+  if (safeRaw.length >= 5) return safeRaw;
+  if (googleUid) return `google-${googleUid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20)}`;
+  return '';
+}
+
 function sanitizeCustomerPayload(user: User): User & { updatedAt: number } {
-  const cleanPhone = normalizePhoneDigits(user.phone || '').slice(0, 30);
+  const cleanPhone = resolveCustomerDocId(user.phone || '', user.googleUid) || '0800000000';
   const avatar =
     user.avatar && user.avatar.length <= MAX_IMAGE_CHARS ? user.avatar : undefined;
 
   return stripUndefined({
     name: (user.name || 'Member Griya Ayu').trim().slice(0, 120) || 'Member Griya Ayu',
-    phone: cleanPhone || '0800000000',
+    phone: cleanPhone,
     pass: (user.pass || '123456').slice(0, 120),
     points: Math.max(0, Math.min(1_000_000, Number(user.points) || 0)),
     role: user.role || 'customer',
     avatar,
+    email: user.email ? user.email.trim().slice(0, 160) : undefined,
+    googleUid: user.googleUid ? user.googleUid.trim().slice(0, 128) : undefined,
     updatedAt: Date.now(),
   });
 }
@@ -117,7 +206,7 @@ function sanitizeNotificationPayload(notif: AppNotification): AppNotification {
  * Simpan / perbarui 1 akun pelanggan ke Firestore global.
  */
 export async function syncCustomerToCloud(user: User): Promise<void> {
-  const docId = normalizePhoneDigits(user.phone);
+  const docId = resolveCustomerDocId(user.phone, user.googleUid);
   if (!docId || docId.length < 5) return;
   const path = `${CLOUD_COLLECTIONS.CUSTOMERS}/${docId}`;
   try {
@@ -143,7 +232,7 @@ export async function syncAllCustomersToCloud(users: User[]): Promise<void> {
  * Ambil 1 akun pelanggan langsung dari Firestore (dipakai saat login di perangkat baru).
  */
 export async function fetchCustomerFromCloud(phone: string): Promise<User | null> {
-  const docId = normalizePhoneDigits(phone);
+  const docId = resolveCustomerDocId(phone);
   if (!docId || docId.length < 5) return null;
   const path = `${CLOUD_COLLECTIONS.CUSTOMERS}/${docId}`;
   try {
@@ -194,6 +283,9 @@ export async function syncBookingToCloud(order: BookingOrder): Promise<void> {
   try {
     const payload = sanitizeBookingPayload(order);
     await setDoc(doc(db, CLOUD_COLLECTIONS.BOOKINGS, docId), payload);
+    if (isConfirmedNewBooking(order)) {
+      void notifyNewBookingGateway(order);
+    }
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.WRITE, path);

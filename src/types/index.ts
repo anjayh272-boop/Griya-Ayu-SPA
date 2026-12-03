@@ -7,6 +7,8 @@ export interface User {
   points: number;
   role?: 'customer' | 'admin';
   avatar?: string;
+  email?: string;
+  googleUid?: string;
 }
 
 export type ServiceGridCategory =
@@ -147,4 +149,17 @@ export interface PromoCampaign {
 export interface TimeSlot {
   time: string;
   active: boolean;
+}
+
+export interface ServiceLocationAvailability {
+  studioEnabled: boolean;
+  homeServiceEnabled: boolean;
+  studioWeekdays: number[];
+  homeServiceWeekdays: number[];
+}
+
+export interface HomePromoBanner {
+  badge: string;
+  title: string;
+  description: string;
 }

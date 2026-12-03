@@ -8,6 +8,8 @@ import {
   PointReward,
   ServiceItem,
   ServiceGridCategory,
+  ServiceLocationAvailability,
+  HomePromoBanner,
 } from '../types/index.ts';
 import {
   formatRupiah,
@@ -46,6 +48,10 @@ interface AdminDashboardProps {
   packageServices?: ServiceItem[];
   closedWeekdays: number[];
   closedSpecificDates: string[];
+  serviceAvailability?: ServiceLocationAvailability;
+  onUpdateServiceAvailability?: (next: ServiceLocationAvailability) => void;
+  homePromoBanner?: HomePromoBanner;
+  onUpdateHomePromoBanner?: (next: HomePromoBanner) => void;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onUpdateUser: (updated: User) => void;
@@ -95,6 +101,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   packageServices,
   closedWeekdays,
   closedSpecificDates,
+  serviceAvailability,
+  onUpdateServiceAvailability,
+  homePromoBanner,
+  onUpdateHomePromoBanner,
   language,
   onChangeLanguage,
   onUpdateUser,
@@ -546,6 +556,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   );
 
   const [serviceTabMode, setServiceTabMode] = useState<'single' | 'package'>('single');
+  const [promoBadgeInput, setPromoBadgeInput] = useState<string>(
+    homePromoBanner?.badge || 'Promo Poin Member'
+  );
+  const [promoTitleInput, setPromoTitleInput] = useState<string>(
+    homePromoBanner?.title || 'Gratis Terapi Mulai 30 Poin'
+  );
+  const [promoDescInput, setPromoDescInput] = useState<string>(
+    homePromoBanner?.description ||
+      'Kumpulkan poin tiap booking, tukar wedang rempah hingga sesi terapi gratis.'
+  );
+
+  useEffect(() => {
+    if (homePromoBanner) {
+      setPromoBadgeInput(homePromoBanner.badge);
+      setPromoTitleInput(homePromoBanner.title);
+      setPromoDescInput(homePromoBanner.description);
+    }
+  }, [homePromoBanner]);
   const [serviceCategoryFilter, setServiceCategoryFilter] = useState<
     'all' | 'sport' | 'wellness' | ServiceGridCategory
   >('all');
@@ -840,7 +868,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="flex-1 flex flex-col pb-28">
       {/* HEADER DASHBOARD ADMIN RISMAWATI */}
-      <header className="bg-gradient-to-r from-stone-900 via-[#0B261C] to-stone-900 text-white px-4 py-3.5 rounded-b-3xl shadow-lg border-b-2 border-[#D4AF37]">
+      <header className="bg-emerald-600 text-white px-4 py-3.5 rounded-b-2xl shadow-sm">
         <div className="flex justify-between items-center gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="flex-shrink-0">
@@ -848,48 +876,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <img
                   src={currentUser.avatar}
                   alt={currentUser.name}
-                  className="w-11 h-11 rounded-full object-cover border-2 border-[#D4AF37] shadow-[0_0_20px_rgba(212,175,55,0.35)]"
+                  className="w-11 h-11 rounded-full object-cover border-2 border-emerald-200 shadow-xs"
                 />
               ) : (
                 <GriyaAyuLogo size="sm" showBadge={false} floating={false} />
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[9px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2 py-0.5 rounded inline-block max-w-full truncate">
+              <span className="text-[9px] font-bold uppercase tracking-wider bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-full inline-block max-w-full truncate">
                 {isEn ? 'OFFICIAL ADMIN PANEL' : 'DASHBOARD ADMIN RESMI'}
               </span>
               <h1 className="text-sm sm:text-base font-black text-white truncate mt-0.5 leading-tight">
                 {currentUser.name}
               </h1>
-              <p className="text-xs text-emerald-200 font-semibold truncate mt-0.5">
+              <p className="text-xs text-emerald-50 font-semibold truncate mt-0.5">
                 WA Admin: 0877-6557-3476
               </p>
             </div>
           </div>
 
-          {/* Kanan Atas: Lonceng Bar Notifikasi Admin + Akun Admin */}
+          {/* Kanan Atas: Akun Admin */}
           <div className="flex items-center gap-1.5 flex-shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenNotifTab}
-              aria-label="Buka Bar Notifikasi & Bot Promo Admin"
-              className="tactile-btn relative w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center flex-shrink-0"
-            >
-              <i className="fa-solid fa-bell text-xs"></i>
-              {unreadAdminNotifs > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center animate-pulse">
-                  {unreadAdminNotifs}
-                </span>
-              )}
-            </button>
-
             <button
               type="button"
               onClick={() => setAdminSubTab('account')}
               aria-label="Buka Pengaturan Akun Admin"
-              className="tactile-btn bg-white/10 hover:bg-white/20 text-[11px] font-bold px-2.5 py-2 rounded-xl border border-[#D4AF37]/50 transition flex items-center gap-1 flex-shrink-0 whitespace-nowrap"
+              className="tactile-btn bg-white/15 hover:bg-white/25 text-[11px] font-bold px-2.5 py-2 rounded-xl border border-white/25 text-white transition flex items-center gap-1 flex-shrink-0 whitespace-nowrap"
             >
-              <i className="fa-solid fa-user-gear text-amber-300"></i>
+              <i className="fa-solid fa-user-gear text-white"></i>
               <span>{isEn ? 'Account' : 'Akun'}</span>
             </button>
           </div>
@@ -914,7 +928,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className="text-[10px] font-black uppercase bg-amber-200 text-amber-950 px-2 py-0.5 rounded inline-block">
                       Perlu Verifikasi Admin
                     </span>
-                    <h3 className="text-xs sm:text-sm font-black text-[#0B261C] mt-0.5 leading-snug">
+                    <h3 className="text-xs sm:text-sm font-black text-stone-900 mt-0.5 leading-snug">
                       {refundPendingCount} Pesanan Menunggu Cek Refund Admin
                     </h3>
                     <p className="text-xs text-stone-600 leading-snug mt-0.5">
@@ -927,7 +941,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() =>
                     setOrderFilter(orderFilter === 'refund_pending' ? 'all' : 'refund_pending')
                   }
-                  className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black px-3 py-2 rounded-xl text-xs whitespace-nowrap shadow-xs flex-shrink-0"
+                  className="tactile-btn bg-[#15803d] text-emerald-200 font-black px-3 py-2 rounded-xl text-xs whitespace-nowrap shadow-xs flex-shrink-0"
                 >
                   {orderFilter === 'refund_pending' ? 'Lihat Semua' : 'Filter Refund'}
                 </button>
@@ -942,7 +956,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setOrderFilter('new_incoming')}
                   className={`py-2.5 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5 min-w-0 ${
                     orderFilter === 'new_incoming'
-                      ? 'bg-[#0B261C] text-[#D4AF37] shadow-xs border border-[#D4AF37]/50'
+                      ? 'bg-[#15803d] text-emerald-200 shadow-xs border border-emerald-300'
                       : newIncomingCount > 0
                       ? 'bg-emerald-50 text-emerald-950 border border-emerald-300'
                       : 'bg-stone-50 text-stone-700 hover:text-stone-900 border border-stone-200'
@@ -953,9 +967,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none flex-shrink-0 ${
                       orderFilter === 'new_incoming'
-                        ? 'bg-[#D4AF37] text-[#0B261C]'
+                        ? 'bg-white text-[#123724]'
                         : newIncomingCount > 0
-                        ? 'bg-emerald-700 text-white animate-pulse'
+                        ? 'bg-[#123724] text-white'
                         : 'bg-stone-200 text-stone-700'
                     }`}
                   >
@@ -968,7 +982,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setOrderFilter('all')}
                   className={`py-2.5 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5 min-w-0 ${
                     orderFilter === 'all'
-                      ? 'bg-[#0B261C] text-[#D4AF37] shadow-xs border border-[#D4AF37]/50'
+                      ? 'bg-[#15803d] text-emerald-200 shadow-xs border border-emerald-300'
                       : 'bg-stone-50 text-stone-700 hover:text-stone-900 border border-stone-200'
                   }`}
                 >
@@ -983,7 +997,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setOrderFilter('active')}
                   className={`py-2 px-1.5 rounded-xl transition truncate ${
                     orderFilter === 'active'
-                      ? 'bg-[#0B261C] text-[#D4AF37]'
+                      ? 'bg-[#15803d] text-emerald-200'
                       : 'bg-stone-50 text-stone-700 hover:text-stone-900 border border-stone-200/80'
                   }`}
                 >
@@ -1012,7 +1026,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setOrderFilter('refund_done')}
                   className={`py-2 px-1.5 rounded-xl transition truncate ${
                     orderFilter === 'refund_done'
-                      ? 'bg-[#0B261C] text-[#D4AF37]'
+                      ? 'bg-[#15803d] text-emerald-200'
                       : 'bg-stone-50 text-stone-700 hover:text-stone-900 border border-stone-200/80'
                   }`}
                 >
@@ -1107,7 +1121,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           #GA-{String(b.id).slice(-6)}
                         </span>
                         {isNewOrderBadge && (
-                          <span className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2 py-0.5 rounded-full">
+                          <span className="text-[10px] font-black bg-[#15803d] text-emerald-200 px-2 py-0.5 rounded-full">
                             🆕 BARU
                           </span>
                         )}
@@ -1148,7 +1162,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         )}
 
                         {isCompleted && (
-                          <span className="text-[10px] font-black bg-[#0B261C] text-[#D4AF37] px-2.5 py-0.5 rounded-full inline-block">
+                          <span className="text-[10px] font-black bg-[#15803d] text-emerald-200 px-2.5 py-0.5 rounded-full inline-block">
                             ✓ Selesai (+{b.ptsEarned} Pts)
                           </span>
                         )}
@@ -1217,7 +1231,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {/* Detail Pelanggan, Layanan, & Jadwal (Ukuran Font Jelas & Mudah Dibaca) */}
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-sm font-black text-[#0B261C]">{b.customer}</span>
+                        <span className="text-sm font-black text-stone-900">{b.customer}</span>
                         <span className="text-xs text-stone-600 font-mono font-semibold">
                           ({b.wa})
                         </span>
@@ -1259,7 +1273,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </span>
                           </div>
 
-                          <p className="text-xs text-[#0B261C] font-black leading-snug">
+                          <p className="text-xs text-stone-900 font-black leading-snug">
                             {b.paymentChannel || b.payMethod}
                           </p>
 
@@ -1281,7 +1295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onViewReceipt(b)}
-                          className="tactile-btn bg-white hover:bg-stone-100 text-[#0B261C] border border-stone-300 font-extrabold px-3 py-2 rounded-xl text-xs shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
+                          className="tactile-btn bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold px-3 py-2 rounded-xl text-xs shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
                         >
                           <i className="fa-solid fa-receipt text-amber-600"></i>
                           <span>Lihat Struk</span>
@@ -1299,7 +1313,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ) : b.paymentProofImage || b.refundRequest?.proofImage ? (
                         <div className="bg-white p-3 rounded-xl border-2 border-emerald-400 space-y-2 shadow-2xs">
                           <div className="flex justify-between items-center gap-2 flex-wrap">
-                            <span className="text-xs font-black text-[#0B261C] flex items-center gap-1.5">
+                            <span className="text-xs font-black text-stone-900 flex items-center gap-1.5">
                               <i className="fa-solid fa-camera-retro text-emerald-700"></i>
                               <span>Struk Screenshot Pembayaran Pelanggan:</span>
                             </span>
@@ -1310,7 +1324,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                           <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-stone-600 font-bold">Dibayar Melalui:</span>
-                            <span className="font-black text-[#0B261C]">
+                            <span className="font-black text-stone-900">
                               {b.paymentChannel || b.payMethod}
                             </span>
                           </div>
@@ -1328,7 +1342,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span className="text-[10px] font-bold text-white">
                                 Klik foto untuk Zoom & Cek Asli/Palsu
                               </span>
-                              <span className="bg-[#D4AF37] text-[#0B261C] text-[10px] font-black px-2 py-0.5 rounded-md">
+                              <span className="bg-emerald-600 text-stone-900 text-[10px] font-black px-2 py-0.5 rounded-md">
                                 🔍 Perbesar Struk
                               </span>
                             </div>
@@ -1338,7 +1352,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenProofInspector(b)}
-                              className="tactile-btn bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black py-2 px-3 rounded-xl text-xs border border-[#D4AF37]/50 flex items-center justify-center gap-1.5"
+                              className="tactile-btn bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black py-2 px-3 rounded-xl text-xs border border-emerald-300 flex items-center justify-center gap-1.5"
                             >
                               <i className="fa-solid fa-magnifying-glass-plus"></i>
                               <span>Cek Asli / Palsu (Zoom)</span>
@@ -1392,7 +1406,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span>Minta Screenshot WA</span>
                             </a>
 
-                            <label className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black py-2 px-2.5 rounded-xl text-[11px] border border-[#D4AF37]/50 flex items-center justify-center gap-1.5 cursor-pointer text-center">
+                            <label className="tactile-btn bg-[#15803d] text-emerald-200 font-black py-2 px-2.5 rounded-xl text-[11px] border border-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer text-center">
                               <i className="fa-solid fa-upload"></i>
                               <span>Lampirkan Screenshot</span>
                               <input
@@ -1419,7 +1433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         }`}
                       >
                         <div className="flex justify-between items-center border-b border-amber-200/80 pb-2">
-                          <span className="text-[11px] font-black text-[#0B261C] flex items-center gap-1.5">
+                          <span className="text-[11px] font-black text-stone-900 flex items-center gap-1.5">
                             <i className="fa-solid fa-file-invoice-dollar text-amber-700"></i>
                             <span>Detail Pengajuan Pembatalan / Refund:</span>
                           </span>
@@ -1447,7 +1461,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <span className="text-stone-500 font-bold block text-[10px]">
                                     Rekening / E-Wallet Tujuan Refund:
                                   </span>
-                                  <p className="font-black text-[#0B261C]">
+                                  <p className="font-black text-stone-900">
                                     {b.refundRequest.bankName} •{' '}
                                     <span className="font-mono">{b.refundRequest.accountNumber}</span>
                                   </p>
@@ -1464,7 +1478,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         `No. Rekening Refund (${b.refundRequest!.bankName})`
                                       )
                                     }
-                                    className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black px-2.5 py-1.5 rounded-xl text-[10px] flex items-center gap-1 flex-shrink-0"
+                                    className="tactile-btn bg-[#15803d] text-emerald-200 font-black px-2.5 py-1.5 rounded-xl text-[10px] flex items-center gap-1 flex-shrink-0"
                                   >
                                     <i className="fa-regular fa-copy"></i>
                                     <span>Salin Rek</span>
@@ -1524,7 +1538,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={() => onApproveRefund(b.id)}
-                              className="tactile-btn gold-shimmer-card w-full min-h-[42px] bg-gradient-to-r from-[#0B261C] via-emerald-900 to-[#0B261C] text-[#D4AF37] font-black py-2.5 px-3 rounded-xl text-[11px] border border-[#D4AF37] shadow-sm flex items-center justify-center gap-1.5 text-center"
+                              className="tactile-btn w-full min-h-[42px] bg-gradient-to-r from-[#15803d] via-emerald-900 to-[#15803d] text-emerald-200 font-black py-2.5 px-3 rounded-xl text-[11px] border border-emerald-300 shadow-sm flex items-center justify-center gap-1.5 text-center"
                             >
                               <i className="fa-solid fa-circle-check text-amber-300"></i>
                               <span>ACC Refund & Ubah Status ke "Refund Selesai" (+Kirim WA)</span>
@@ -1658,7 +1672,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => onVerifyPayment(b.id)}
-                            className="tactile-btn gold-shimmer-card w-full min-h-[44px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2.5 px-3 rounded-xl text-xs border border-amber-300 shadow-sm flex items-center justify-center gap-2 text-center"
+                            className="tactile-btn w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 px-3 rounded-xl text-xs border border-amber-300 shadow-sm flex items-center justify-center gap-2 text-center"
                           >
                             <i className="fa-solid fa-money-bill-wave text-emerald-900 text-sm"></i>
                             <span>Terima Pembayaran Cash (Ubah Jadi LUNAS) & Kirim WA</span>
@@ -1701,7 +1715,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => onCompleteTreatment(b.id)}
-                            className="tactile-btn gold-shimmer-card w-full bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black py-2.5 rounded-xl text-xs border border-[#D4AF37]/50 shadow-xs flex items-center justify-center gap-1.5"
+                            className="tactile-btn w-full bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black py-2.5 rounded-xl text-xs border border-emerald-300 shadow-xs flex items-center justify-center gap-1.5"
                           >
                             <i className="fa-solid fa-crown text-amber-400"></i>
                             <span>Selesai Treatment & Kirim +{b.ptsEarned} Poin</span>
@@ -1745,17 +1759,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => setPreviewProofOrder(null)}
             >
               <div
-                className="bg-[#F9F6F0] w-full max-w-md max-h-[94vh] overflow-y-auto rounded-3xl p-4 space-y-3 shadow-2xl border-2 border-[#D4AF37]"
+                className="bg-[#FAF7F2] w-full max-w-md max-h-[94vh] overflow-y-auto rounded-3xl p-4 space-y-3 shadow-2xl border-2 border-emerald-300"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Header Inspeksi Bukti */}
                 <div className="flex justify-between items-start gap-2 border-b border-stone-200 pb-2.5">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] font-black uppercase bg-[#0B261C] text-[#D4AF37] px-2.5 py-0.5 rounded-md inline-flex items-center gap-1">
+                    <span className="text-[10px] font-black uppercase bg-[#15803d] text-emerald-200 px-2.5 py-0.5 rounded-md inline-flex items-center gap-1">
                       <i className="fa-solid fa-shield-halved"></i>
                       <span>Cek Keaslian Struk Screenshot Pembayaran</span>
                     </span>
-                    <h3 className="text-sm font-black text-[#0B261C] mt-1">
+                    <h3 className="text-sm font-black text-stone-900 mt-1">
                       {previewProofOrder.customer} ({previewProofOrder.wa})
                     </h3>
                     <p className="text-xs font-bold text-stone-600">
@@ -1776,7 +1790,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="bg-white p-3 rounded-2xl border border-stone-200 space-y-1.5 text-xs">
                   <div className="flex justify-between items-start gap-2">
                     <span className="text-stone-500 font-bold shrink-0">Pembayaran Melalui:</span>
-                    <span className="font-black text-[#0B261C] text-right">
+                    <span className="font-black text-stone-900 text-right">
                       {previewProofOrder.paymentChannel || previewProofOrder.payMethod}
                     </span>
                   </div>
@@ -1812,7 +1826,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 {/* Kontrol Zoom Gambar (1x, 1.5x, 2x, 2.5x, 3x) */}
                 <div className="flex items-center justify-between gap-1.5 bg-stone-900 text-white px-3 py-2 rounded-xl text-xs font-black">
-                  <span className="text-[11px] text-[#D4AF37]">Zoom Struk:</span>
+                  <span className="text-[11px] text-emerald-200">Zoom Struk:</span>
                   <div className="flex items-center gap-1">
                     {[1, 1.5, 2, 2.5, 3].map((z) => (
                       <button
@@ -1821,7 +1835,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => setProofZoomLevel(z)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] transition ${
                           proofZoomLevel === z
-                            ? 'bg-[#D4AF37] text-[#0B261C]'
+                            ? 'bg-emerald-600 text-stone-900'
                             : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
                         }`}
                       >
@@ -1927,7 +1941,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setPreviewProofOrder(null)}
-                      className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2.5 rounded-xl text-xs"
+                      className="tactile-btn w-full bg-[#15803d] text-emerald-200 font-black py-2.5 rounded-xl text-xs"
                     >
                       Tutup Preview Bukti Screenshot
                     </button>
@@ -1945,29 +1959,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* BAGIAN A: BOT SHARE PROMO OTOMATIS KE SEMUA WA PELANGGAN (TEKS & GAMBAR) */}
             <form
               onSubmit={handleRunPromoBot}
-              className="bg-gradient-to-b from-[#0B261C] to-[#123829] text-white p-4 rounded-2xl border-2 border-[#D4AF37] shadow-lg space-y-3"
+              className="bg-emerald-600 text-white p-4 rounded-2xl border border-emerald-500 shadow-sm space-y-3"
             >
               <div className="flex justify-between items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider bg-[#D4AF37] text-[#0B261C] px-2 py-0.5 rounded inline-flex items-center gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 text-white px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
                     <i className="fa-solid fa-robot"></i> WA BLAST BOT OTOMATIS
                   </span>
-                  <h2 className="text-sm font-black text-white mt-1 leading-snug">
+                  <h2 className="text-sm font-black text-white mt-1.5 leading-snug">
                     Share Promo Griya Ayu ke Semua WA Pelanggan
                   </h2>
-                  <p className="text-xs text-emerald-200 mt-0.5 leading-snug">
+                  <p className="text-xs text-emerald-50 mt-0.5 leading-snug">
                     Kirim promo berupa <b>Teks & Gambar</b> otomatis ke seluruh nomor WA member &
                     bar notifikasi pelanggan.
                   </p>
                 </div>
-                <span className="text-xs font-black bg-white/10 text-amber-300 px-2.5 py-1 rounded-lg border border-amber-400/30 flex-shrink-0 whitespace-nowrap">
+                <span className="text-xs font-bold bg-white text-emerald-700 px-2.5 py-1 rounded-full flex-shrink-0 whitespace-nowrap">
                   {storedCustomers.length} Member
                 </span>
               </div>
 
               {/* Pilih Cepat Template Promo Menarik */}
               <div>
-                <span className="text-xs font-bold text-amber-200 block mb-1.5">
+                <span className="text-xs font-bold text-emerald-50 block mb-1.5">
                   Pilih Cepat Template Promo:
                 </span>
                 <div className="grid grid-cols-3 gap-1.5 text-xs font-black">
@@ -1987,7 +2001,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* Preview & Upload Gambar Promo */}
               <div className="bg-black/30 p-3 rounded-xl border border-white/15 space-y-2">
                 <div className="flex justify-between items-center gap-2 flex-wrap">
-                  <span className="text-xs font-black text-[#D4AF37]">
+                  <span className="text-xs font-black text-emerald-200">
                     1. Gambar / Poster Promo:
                   </span>
                   <input
@@ -1999,14 +2013,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                   <label
                     htmlFor="promoImageUploadInput"
-                    className="tactile-btn bg-[#D4AF37] text-[#0B261C] text-[11px] font-black px-3 py-1.5 rounded-lg cursor-pointer"
+                    className="tactile-btn bg-emerald-600 text-stone-900 text-[11px] font-black px-3 py-1.5 rounded-lg cursor-pointer"
                   >
                     <i className="fa-solid fa-image mr-1"></i>Upload Gambar Promo
                   </label>
                 </div>
 
                 {promoImage && (
-                  <div className="relative h-32 rounded-xl overflow-hidden border border-[#D4AF37]/50">
+                  <div className="relative h-32 rounded-xl overflow-hidden border border-emerald-300">
                     <img
                       src={promoImage}
                       alt="Preview Gambar Promo"
@@ -2119,7 +2133,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="submit"
                 disabled={botRunning}
-                className="tactile-btn gold-shimmer-card w-full bg-gradient-to-r from-[#D4AF37] via-amber-400 to-yellow-500 text-[#0B261C] font-black py-3 rounded-xl shadow-lg text-xs uppercase tracking-wider flex items-center justify-center gap-2 text-center"
+                className="tactile-btn w-full bg-white hover:bg-emerald-50 text-emerald-700 font-black py-3 rounded-full shadow-sm text-xs uppercase tracking-wider flex items-center justify-center gap-2 text-center"
               >
                 <i className="fa-solid fa-robot text-sm"></i>
                 <span>
@@ -2133,7 +2147,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* BAGIAN B: BAR NOTIFIKASI PEMBAYARAN MASUK ADMIN */}
             <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-xs space-y-2.5">
               <div className="flex justify-between items-center gap-2">
-                <h3 className="text-xs sm:text-sm font-black text-[#0B261C] uppercase flex items-center gap-1.5 min-w-0">
+                <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase flex items-center gap-1.5 min-w-0">
                   <i className="fa-solid fa-bell text-amber-600 flex-shrink-0"></i>
                   <span className="truncate">Bar Notifikasi Pembayaran Masuk (Admin)</span>
                 </h3>
@@ -2165,14 +2179,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {n.createdAt}
                           </span>
                         </div>
-                        <h4 className="text-sm font-black text-[#0B261C]">{n.title}</h4>
+                        <h4 className="text-sm font-black text-stone-900">{n.title}</h4>
                         <p className="text-xs text-stone-700 leading-relaxed">{n.message}</p>
 
                         {matchedOrder && (
                           <div className="bg-white p-2.5 rounded-xl border border-emerald-300 space-y-2 text-xs">
                             <div className="flex justify-between items-center gap-2 flex-wrap">
                               <span className="text-stone-500 font-bold">Pembayaran Melalui:</span>
-                              <span className="font-black text-[#0B261C]">
+                              <span className="font-black text-stone-900">
                                 {matchedOrder.paymentChannel || matchedOrder.payMethod}
                               </span>
                             </div>
@@ -2192,14 +2206,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     alt={`Bukti Bayar ${matchedOrder.customer}`}
                                     className="w-full h-full object-contain"
                                   />
-                                  <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-[#D4AF37] text-[10px] font-black px-2 py-0.5 rounded">
+                                  <span className="absolute bottom-1.5 right-1.5 bg-black/80 text-emerald-200 text-[10px] font-black px-2 py-0.5 rounded">
                                     🔍 Klik Cek Keaslian Struk
                                   </span>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => handleOpenProofInspector(matchedOrder)}
-                                  className="tactile-btn w-full bg-[#0B261C] text-[#D4AF37] font-black py-2 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5"
+                                  className="tactile-btn w-full bg-[#15803d] text-emerald-200 font-black py-2 px-3 rounded-lg text-[11px] flex items-center justify-center gap-1.5"
                                 >
                                   <i className="fa-solid fa-magnifying-glass-plus"></i>
                                   <span>Lihat & Cek Asli/Palsu Struk Screenshot</span>
@@ -2267,7 +2281,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* 1. Atur Hari Libur Rutin Mingguan */}
             <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-xs space-y-2.5">
               <div className="flex justify-between items-center gap-2 flex-wrap">
-                <h3 className="text-xs sm:text-sm font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+                <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase flex items-center gap-1.5">
                   <i className="fa-solid fa-calendar-xmark text-red-600"></i>
                   <span>1. Atur Libur Mingguan</span>
                 </h3>
@@ -2303,7 +2317,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* 2. Liburkan Tanggal Tertentu (Cuti / Acara) */}
             <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-xs space-y-2.5">
-              <h3 className="text-xs sm:text-sm font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+              <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase flex items-center gap-1.5">
                 <i className="fa-solid fa-ban text-amber-600"></i>
                 <span>2. Liburkan Tanggal Tertentu</span>
               </h3>
@@ -2318,7 +2332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handleAddCustomDate}
-                  className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black px-3.5 py-2 rounded-xl text-xs whitespace-nowrap flex-shrink-0"
+                  className="tactile-btn bg-[#15803d] text-emerald-200 font-black px-3.5 py-2 rounded-xl text-xs whitespace-nowrap flex-shrink-0"
                 >
                   + Liburkan
                 </button>
@@ -2348,10 +2362,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* 3. Buka / Tutup Jam Operasional Tertentu */}
+            {/* 3. Atur Jadwal Layanan Di Studio & Home Service */}
+            {serviceAvailability && onUpdateServiceAvailability && (
+              <div className="bg-white p-3.5 rounded-2xl border border-[#E2E8E4] shadow-xs space-y-3">
+                <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase flex items-center gap-1.5">
+                  <i className="fa-solid fa-house-medical text-stone-900"></i>
+                  <span>3. Jadwal Studio &amp; Home Service</span>
+                </h3>
+
+                {/* Di Studio Griya Ayu */}
+                <div className="p-3 rounded-xl bg-[#F4F7F5] border border-[#DCE4DF] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">Di Studio Griya Ayu</p>
+                      <p className="text-[11px] text-stone-500">
+                        Aktifkan &amp; pilih hari layanan di studio
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateServiceAvailability({
+                          ...serviceAvailability,
+                          studioEnabled: !serviceAvailability.studioEnabled,
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                        serviceAvailability.studioEnabled
+                          ? 'bg-[#15803d] text-white'
+                          : 'bg-stone-300 text-stone-700'
+                      }`}
+                    >
+                      {serviceAvailability.studioEnabled ? 'Aktif' : 'Nonaktif'}
+                    </button>
+                  </div>
+                  {serviceAvailability.studioEnabled && (
+                    <div className="grid grid-cols-7 gap-1">
+                      {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d, idx) => {
+                        const active = serviceAvailability.studioWeekdays.includes(idx);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => {
+                              const nextDays = active
+                                ? serviceAvailability.studioWeekdays.filter((x) => x !== idx)
+                                : [...serviceAvailability.studioWeekdays, idx];
+                              onUpdateServiceAvailability({
+                                ...serviceAvailability,
+                                studioWeekdays: nextDays,
+                              });
+                            }}
+                            className={`py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              active
+                                ? 'bg-[#15803d] text-white border-[#15803d]'
+                                : 'bg-white text-stone-500 border-stone-200'
+                            }`}
+                          >
+                            {d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Home Service */}
+                <div className="p-3 rounded-xl bg-[#F4F7F5] border border-[#DCE4DF] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">Home Service (Ke Rumah)</p>
+                      <p className="text-[11px] text-stone-500">
+                        Aktifkan &amp; pilih hari layanan panggilan ke rumah
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateServiceAvailability({
+                          ...serviceAvailability,
+                          homeServiceEnabled: !serviceAvailability.homeServiceEnabled,
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                        serviceAvailability.homeServiceEnabled
+                          ? 'bg-[#15803d] text-white'
+                          : 'bg-stone-300 text-stone-700'
+                      }`}
+                    >
+                      {serviceAvailability.homeServiceEnabled ? 'Aktif' : 'Nonaktif'}
+                    </button>
+                  </div>
+                  {serviceAvailability.homeServiceEnabled && (
+                    <div className="grid grid-cols-7 gap-1">
+                      {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d, idx) => {
+                        const active = serviceAvailability.homeServiceWeekdays.includes(idx);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => {
+                              const nextDays = active
+                                ? serviceAvailability.homeServiceWeekdays.filter((x) => x !== idx)
+                                : [...serviceAvailability.homeServiceWeekdays, idx];
+                              onUpdateServiceAvailability({
+                                ...serviceAvailability,
+                                homeServiceWeekdays: nextDays,
+                              });
+                            }}
+                            className={`py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              active
+                                ? 'bg-[#15803d] text-white border-[#15803d]'
+                                : 'bg-white text-stone-500 border-stone-200'
+                            }`}
+                          >
+                            {d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 4. Buka / Tutup Jam Operasional Tertentu */}
             <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-xs space-y-2.5">
               <div>
-                <h3 className="text-xs sm:text-sm font-black text-[#0B261C] uppercase flex items-center gap-1.5">
+                <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase flex items-center gap-1.5">
                   <i className="fa-regular fa-clock text-emerald-700"></i>
                   <span>3. Buka / Tutup Jam Operasional</span>
                 </h3>
@@ -2370,7 +2508,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`text-sm font-black ${
-                          slot.active ? 'text-[#0B261C]' : 'text-stone-400 line-through'
+                          slot.active ? 'text-stone-900' : 'text-stone-400 line-through'
                         }`}
                       >
                         {slot.time} WIB
@@ -2392,7 +2530,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className={`tactile-btn px-3 py-1.5 rounded-lg text-xs font-black transition flex-shrink-0 ${
                         slot.active
                           ? 'bg-red-100 text-red-800 hover:bg-red-200'
-                          : 'bg-[#0B261C] text-[#D4AF37]'
+                          : 'bg-[#15803d] text-emerald-200'
                       }`}
                     >
                       {slot.active ? 'Matikan Jam' : 'Buka Jam'}
@@ -2429,30 +2567,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* PANEL LAPORAN KEUANGAN ADMIN: OMZET HARI INI & OMZET BULANAN (KHUSUS DI BAR AKUN) */}
             <section
               aria-label="Ringkasan Laporan Keuangan Admin"
-              className="bg-gradient-to-br from-[#071A12] via-[#0B261C] to-stone-900 text-white p-4 rounded-2xl border-2 border-[#D4AF37] shadow-lg space-y-3"
+              className="bg-white text-stone-900 p-4 rounded-2xl border border-stone-200 shadow-2xs space-y-3"
             >
               {/* 1. KARTU RINGKASAN OMZET HARI INI (REAL-TIME) */}
-              <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/15">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-stone-100">
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 px-2 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
                       <span>OMZET HARI INI (REAL-TIME)</span>
                     </span>
-                    <span className="text-xs font-bold text-amber-200/90">{todayPretty}</span>
+                    <span className="text-xs font-bold text-stone-500">{todayPretty}</span>
                   </div>
 
-                  <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3B0] via-[#D4AF37] to-[#F3E5AB] tracking-tight">
+                  <div className="text-2xl font-black text-stone-900 tracking-tight">
                     {formatRupiah(todayOmzetTotal)}
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="text-emerald-200 font-bold flex items-center gap-1">
-                      <i className="fa-solid fa-circle-check text-emerald-400"></i>
+                    <span className="text-emerald-700 font-bold flex items-center gap-1">
+                      <i className="fa-solid fa-circle-check text-emerald-600"></i>
                       <span>{todayVerifiedOrders.length} Pesanan Sukses Terverifikasi Hari Ini</span>
                     </span>
                     {todayWaitingVerifyCount > 0 && (
-                      <span className="bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2 py-0.5 rounded-md font-bold text-[10px]">
+                      <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-bold text-[10px]">
                         ⏳ {todayWaitingVerifyCount} Menunggu ACC
                       </span>
                     )}
@@ -2485,7 +2623,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) =>
                         setSelectedMonthPrefix(e.target.value || getCurrentMonthPrefix())
                       }
-                      className="bg-black/40 text-amber-200 border border-[#D4AF37]/50 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                      className="bg-black/40 text-amber-200 border border-emerald-300 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                     />
                   </div>
                 </div>
@@ -2514,7 +2652,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <p className="text-[11px] text-emerald-200 truncate">{item.items}</p>
                             <p className="text-[10px] text-stone-400">{item.payMethod}</p>
                           </div>
-                          <span className="font-black text-[#D4AF37] whitespace-nowrap flex-shrink-0">
+                          <span className="font-black text-emerald-200 whitespace-nowrap flex-shrink-0">
                             {formatRupiah(item.total)}
                           </span>
                         </div>
@@ -2528,7 +2666,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadMonthlyCsv}
-                    className="tactile-btn gold-shimmer-card flex-1 min-h-[42px] bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#071A12] font-black py-2.5 px-3 rounded-xl text-xs border border-amber-200 shadow-md flex items-center justify-center gap-2"
+                    className="tactile-btn flex-1 min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-stone-900 font-black py-2.5 px-3 rounded-xl text-xs border border-amber-200 shadow-md flex items-center justify-center gap-2"
                   >
                     <i className="fa-solid fa-file-excel text-emerald-950 text-sm flex-shrink-0"></i>
                     <span className="truncate">Unduh Laporan Bulanan (CSV)</span>
@@ -2572,7 +2710,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <i className="fa-solid fa-gift text-amber-500 text-xs"></i>
-                    <h2 className="text-sm font-black text-[#0B261C] truncate">
+                    <h2 className="text-sm font-black text-stone-900 truncate">
                       Kelola Penukaran Poin
                     </h2>
                   </div>
@@ -2584,7 +2722,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenAddRewardModal}
-                  className="tactile-btn gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2 px-3 rounded-xl text-xs border border-amber-300 shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
+                  className="tactile-btn bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2 px-3 rounded-xl text-xs border border-amber-300 shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
                 >
                   <i className="fa-solid fa-plus-circle text-xs"></i>
                   <span>+ Tambah Reward</span>
@@ -2595,7 +2733,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="grid grid-cols-3 gap-1.5 text-center">
                 <div className="bg-stone-50 border border-stone-200 rounded-xl py-1.5 px-2 flex items-center justify-between">
                   <span className="text-[10px] font-bold text-stone-500">Total</span>
-                  <span className="text-xs font-black text-[#0B261C]">
+                  <span className="text-xs font-black text-stone-900">
                     {managedRewards.length}
                   </span>
                 </div>
@@ -2625,7 +2763,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenAddRewardModal}
-                    className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black text-xs px-3.5 py-2 rounded-xl border border-[#D4AF37]"
+                    className="tactile-btn bg-[#15803d] text-emerald-200 font-black text-xs px-3.5 py-2 rounded-xl border border-emerald-300"
                   >
                     + Tambah Reward Pertama
                   </button>
@@ -2651,7 +2789,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <span className="text-[10px] font-black text-stone-400">
                               #{idx + 1}
                             </span>
-                            <h3 className="text-xs sm:text-sm font-black text-[#0B261C] leading-snug">
+                            <h3 className="text-xs sm:text-sm font-black text-stone-900 leading-snug">
                               {item.title || item.label}
                             </h3>
                             <span
@@ -2673,7 +2811,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           )}
                         </div>
 
-                        <span className="bg-[#0B261C] text-[#D4AF37] text-xs font-black px-2.5 py-1 rounded-xl border border-[#D4AF37] flex-shrink-0 whitespace-nowrap">
+                        <span className="bg-[#15803d] text-emerald-200 text-xs font-black px-2.5 py-1 rounded-xl border border-emerald-300 flex-shrink-0 whitespace-nowrap">
                           👑 {item.cost} Poin
                         </span>
                       </div>
@@ -2708,7 +2846,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEditRewardModal(item)}
-                            className="tactile-btn flex-1 bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black py-1.5 px-2.5 rounded-xl text-[11px] border border-[#D4AF37]/50 flex items-center justify-center gap-1"
+                            className="tactile-btn flex-1 bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black py-1.5 px-2.5 rounded-xl text-[11px] border border-emerald-300 flex items-center justify-center gap-1"
                           >
                             <i className="fa-solid fa-pen-to-square"></i>
                             <span>Edit</span>
@@ -2759,8 +2897,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <i className="fa-solid fa-spa text-[#D4AF37] text-xs"></i>
-                    <h2 className="text-sm font-black text-[#0B261C] truncate">
+                    <i className="fa-solid fa-spa text-emerald-200 text-xs"></i>
+                    <h2 className="text-sm font-black text-stone-900 truncate">
                       Kelola Layanan &amp; SPA
                     </h2>
                   </div>
@@ -2772,12 +2910,69 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenAddServiceModal(serviceTabMode)}
-                  className="tactile-btn gold-shimmer-card bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-2 px-3 rounded-xl text-xs border border-amber-300 shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
+                  className="tactile-btn bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2 px-3 rounded-xl text-xs border border-amber-300 shadow-xs flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap"
                 >
                   <i className="fa-solid fa-plus-circle text-xs"></i>
                   <span>+ Tambah Layanan</span>
                 </button>
               </div>
+
+              {/* Editor Banner Promo Beranda Member */}
+              {onUpdateHomePromoBanner && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onUpdateHomePromoBanner({
+                      badge: promoBadgeInput.trim() || 'Promo Poin Member',
+                      title: promoTitleInput.trim() || 'Gratis Terapi Mulai 30 Poin',
+                      description:
+                        promoDescInput.trim() ||
+                        'Kumpulkan poin tiap booking, tukar wedang rempah hingga sesi terapi gratis.',
+                    });
+                    onShowToast(
+                      'Banner Promo Diperbarui ✓',
+                      'Teks banner promo di Beranda member sudah disimpan dan langsung tampil real-time.'
+                    );
+                  }}
+                  className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
+                      <i className="fa-solid fa-bullhorn text-emerald-700"></i>
+                      <span>Banner Promo Beranda Member</span>
+                    </span>
+                    <button
+                      type="submit"
+                      className="tactile-btn bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-1 rounded-full"
+                    >
+                      Simpan Promo
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={promoBadgeInput}
+                      onChange={(e) => setPromoBadgeInput(e.target.value)}
+                      placeholder="Label kecil (cth: Promo Spesial)"
+                      className="bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-900"
+                    />
+                    <input
+                      type="text"
+                      value={promoTitleInput}
+                      onChange={(e) => setPromoTitleInput(e.target.value)}
+                      placeholder="Judul Promo (cth: Diskon 20% Bekam)"
+                      className="bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-stone-900"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={promoDescInput}
+                    onChange={(e) => setPromoDescInput(e.target.value)}
+                    placeholder="Keterangan singkat promo..."
+                    className="w-full bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-xs text-stone-800"
+                  />
+                </form>
+              )}
 
               {/* Switch Tab: Layanan Satuan vs Paket Hemat */}
               <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-xl text-xs font-black gap-1">
@@ -2786,7 +2981,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setServiceTabMode('single')}
                   className={`tactile-btn py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1.5 ${
                     serviceTabMode === 'single'
-                      ? 'bg-[#0B261C] text-[#D4AF37] shadow-2xs'
+                      ? 'bg-[#15803d] text-emerald-200 shadow-2xs'
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
@@ -2798,7 +2993,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setServiceTabMode('package')}
                   className={`tactile-btn py-1.5 px-2 rounded-lg transition flex items-center justify-center gap-1.5 ${
                     serviceTabMode === 'package'
-                      ? 'bg-[#0B261C] text-[#D4AF37] shadow-2xs'
+                      ? 'bg-[#15803d] text-emerald-200 shadow-2xs'
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
@@ -2816,7 +3011,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={serviceSearchQuery}
                     onChange={(e) => setServiceSearchQuery(e.target.value)}
                     placeholder="Cari layanan Sport Massage / SPA..."
-                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-800 focus:outline-none focus:border-[#0B261C]"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-stone-800 focus:outline-none focus:border-[#15803d]"
                   />
                   {serviceSearchQuery && (
                     <button
@@ -2850,7 +3045,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }
                       className={`tactile-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap border transition ${
                         serviceCategoryFilter === cat.id
-                          ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                          ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                           : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                       }`}
                     >
@@ -2871,7 +3066,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenAddServiceModal(serviceTabMode)}
-                    className="tactile-btn bg-[#0B261C] text-[#D4AF37] font-black text-xs px-3.5 py-2 rounded-xl border border-[#D4AF37]"
+                    className="tactile-btn bg-[#15803d] text-emerald-200 font-black text-xs px-3.5 py-2 rounded-xl border border-emerald-300"
                   >
                     + Tambah Layanan Baru
                   </button>
@@ -2935,7 +3130,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             )}
                           </div>
 
-                          <h3 className="text-xs sm:text-sm font-black text-[#0B261C] leading-snug">
+                          <h3 className="text-xs sm:text-sm font-black text-stone-900 leading-snug">
                             {item.name}
                           </h3>
 
@@ -2969,7 +3164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               {formatRupiah(item.normalPrice)}
                             </div>
                           )}
-                          <span className="inline-block bg-[#0B261C] text-[#D4AF37] text-[10px] font-black px-2 py-0.5 rounded-lg border border-[#D4AF37]">
+                          <span className="inline-block bg-[#15803d] text-emerald-200 text-[10px] font-black px-2 py-0.5 rounded-lg border border-emerald-300">
                             +{item.points} Poin
                           </span>
                         </div>
@@ -3005,7 +3200,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEditServiceModal(item, serviceTabMode)}
-                            className="tactile-btn flex-1 bg-[#0B261C] hover:bg-emerald-950 text-[#D4AF37] font-black py-1.5 px-2.5 rounded-xl text-[11px] border border-[#D4AF37]/50 flex items-center justify-center gap-1"
+                            className="tactile-btn flex-1 bg-[#15803d] hover:bg-emerald-950 text-emerald-200 font-black py-1.5 px-2.5 rounded-xl text-[11px] border border-emerald-300 flex items-center justify-center gap-1"
                           >
                             <i className="fa-solid fa-pen-to-square"></i>
                             <span>Edit</span>
@@ -3097,12 +3292,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : 'Tambah Layanan Sport Massage & SPA Baru'
           }
         >
-          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-emerald-300 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             {/* Header Modal */}
-            <div className="bg-[#0B261C] text-white px-4 py-3.5 border-b border-[#D4AF37]/50 flex items-center justify-between gap-2">
+            <div className="bg-[#15803d] text-white px-4 py-3.5 border-b border-emerald-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <i className="fa-solid fa-spa text-[#D4AF37] text-base"></i>
-                <h3 className="text-sm sm:text-base font-black text-[#D4AF37] truncate">
+                <i className="fa-solid fa-spa text-emerald-200 text-base"></i>
+                <h3 className="text-sm sm:text-base font-black text-emerald-200 truncate">
                   {editingServiceId
                     ? 'Edit Layanan Sport Massage / SPA'
                     : 'Tambah Layanan Baru'}
@@ -3124,7 +3319,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {/* Pilihan Jenis Katalog: Layanan Satuan vs Paket Hemat */}
               <div>
-                <span className="block font-black text-[#0B261C] mb-1.5">
+                <span className="block font-black text-stone-900 mb-1.5">
                   Jenis Layanan:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -3133,7 +3328,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setServiceTypeInput('single')}
                     className={`tactile-btn py-2.5 px-3 rounded-xl font-black text-xs border flex items-center justify-center gap-1.5 ${
                       serviceTypeInput === 'single'
-                        ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C] shadow-xs'
+                        ? 'bg-[#15803d] text-emerald-200 border-[#15803d] shadow-xs'
                         : 'bg-stone-100 text-stone-600 border-stone-300'
                     }`}
                   >
@@ -3145,7 +3340,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setServiceTypeInput('package')}
                     className={`tactile-btn py-2.5 px-3 rounded-xl font-black text-xs border flex items-center justify-center gap-1.5 ${
                       serviceTypeInput === 'package'
-                        ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C] shadow-xs'
+                        ? 'bg-[#15803d] text-emerald-200 border-[#15803d] shadow-xs'
                         : 'bg-stone-100 text-stone-600 border-stone-300'
                     }`}
                   >
@@ -3157,7 +3352,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Kategori Utama: Sport Massage vs SPA & Wellness */}
               <div>
-                <span className="block font-black text-[#0B261C] mb-1.5">
+                <span className="block font-black text-stone-900 mb-1.5">
                   Kategori Utama Treatment:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -3188,7 +3383,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Nama Layanan */}
               <div>
-                <label className="block font-black text-[#0B261C] mb-1">
+                <label className="block font-black text-stone-900 mb-1">
                   Nama Layanan / Paket <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -3199,13 +3394,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setServiceFormError('');
                   }}
                   placeholder="Contoh: Pijat Sport Recovery / Aromatherapy Body Spa"
-                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-bold text-stone-900 focus:outline-none"
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-bold text-stone-900 focus:outline-none"
                 />
               </div>
 
               {/* Durasi Layanan + Pilihan Cepat */}
               <div>
-                <label className="block font-black text-[#0B261C] mb-1">
+                <label className="block font-black text-stone-900 mb-1">
                   Durasi Sesi Terapi <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -3213,7 +3408,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={serviceDurationInput}
                   onChange={(e) => setServiceDurationInput(e.target.value)}
                   placeholder="Contoh: 60 Menit / 90 Menit"
-                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2 font-bold text-stone-900 focus:outline-none"
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2 font-bold text-stone-900 focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {['30 Menit', '45 Menit', '60 Menit', '90 Menit', '120 Menit', '150 Menit'].map(
@@ -3224,7 +3419,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => setServiceDurationInput(dur)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                           serviceDurationInput === dur
-                            ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                            ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                             : 'bg-stone-100 text-stone-700 border-stone-300 hover:bg-stone-200'
                         }`}
                       >
@@ -3238,7 +3433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* Harga & Poin Loyalitas */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Harga Layanan (Rp) <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -3251,12 +3446,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setServiceFormError('');
                     }}
                     placeholder="Contoh: 200000"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-black text-emerald-900 focus:outline-none"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-black text-emerald-900 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Bonus Poin Member
                   </label>
                   <input
@@ -3266,7 +3461,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={servicePointsInput}
                     onChange={(e) => setServicePointsInput(e.target.value)}
                     placeholder="Contoh: 15"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-black text-[#0B261C] focus:outline-none"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-black text-stone-900 focus:outline-none"
                   />
                 </div>
               </div>
@@ -3274,7 +3469,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* Harga Normal / Coret (Opsional untuk Paket Hemat / Promo) & Tag Singkat */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Harga Normal / Coret (Opsional)
                   </label>
                   <input
@@ -3284,12 +3479,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={serviceNormalPriceInput}
                     onChange={(e) => setServiceNormalPriceInput(e.target.value)}
                     placeholder="Kosongkan jika tidak ada"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3 py-2 font-bold text-stone-700 focus:outline-none text-xs"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3 py-2 font-bold text-stone-700 focus:outline-none text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Label / Tag Singkat
                   </label>
                   <input
@@ -3297,14 +3492,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={serviceTagInput}
                     onChange={(e) => setServiceTagInput(e.target.value)}
                     placeholder="Misal: Pemulihan Otot"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3 py-2 font-bold text-stone-800 focus:outline-none text-xs"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3 py-2 font-bold text-stone-800 focus:outline-none text-xs"
                   />
                 </div>
               </div>
 
               {/* Target Gender Pelanggan */}
               <div>
-                <span className="block font-black text-[#0B261C] mb-1.5">
+                <span className="block font-black text-stone-900 mb-1.5">
                   Target Pelanggan (Gender):
                 </span>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -3327,7 +3522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }}
                       className={`tactile-btn py-2 px-2 rounded-xl font-black text-[11px] border text-center ${
                         serviceGenderInput === g.id
-                          ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                          ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                           : 'bg-stone-100 text-stone-700 border-stone-300'
                       }`}
                     >
@@ -3339,7 +3534,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Kategori Ikon di Halaman Pelanggan (Bisa Pilih Lebih dari 1) */}
               <div>
-                <span className="block font-black text-[#0B261C] mb-1">
+                <span className="block font-black text-stone-900 mb-1">
                   Tampilkan pada Ikon Kategori Pelanggan:
                 </span>
                 <p className="text-[11px] text-stone-500 mb-1.5">
@@ -3355,13 +3550,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => toggleGridCatInput(opt.id)}
                         className={`tactile-btn px-3 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 transition ${
                           active
-                            ? 'bg-emerald-900 text-[#D4AF37] border-emerald-950 shadow-2xs'
+                            ? 'bg-emerald-900 text-emerald-200 border-emerald-950 shadow-2xs'
                             : 'bg-stone-50 text-stone-700 border-stone-300 hover:bg-stone-100'
                         }`}
                       >
                         <i
                           className={`fa-solid ${
-                            active ? 'fa-square-check text-[#D4AF37]' : 'fa-square text-stone-300'
+                            active ? 'fa-square-check text-emerald-200' : 'fa-square text-stone-300'
                           }`}
                         ></i>
                         <span>{opt.label}</span>
@@ -3373,7 +3568,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Deskripsi & Manfaat Layanan */}
               <div>
-                <label className="block font-black text-[#0B261C] mb-1">
+                <label className="block font-black text-stone-900 mb-1">
                   Deskripsi / Manfaat Layanan
                 </label>
                 <textarea
@@ -3381,7 +3576,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={serviceDescInput}
                   onChange={(e) => setServiceDescInput(e.target.value)}
                   placeholder="Jelaskan manfaat terapi atau isi paket layanan untuk pelanggan..."
-                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl p-3 font-medium text-stone-800 focus:outline-none leading-relaxed text-xs"
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl p-3 font-medium text-stone-800 focus:outline-none leading-relaxed text-xs"
                 />
               </div>
 
@@ -3389,7 +3584,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {serviceTypeInput === 'single' && (
                 <div className="bg-amber-50/90 border border-amber-300 rounded-2xl p-3 flex items-center justify-between gap-3">
                   <div>
-                    <span className="font-black text-[#0B261C] block text-xs">
+                    <span className="font-black text-stone-900 block text-xs">
                       🎯 Aktifkan Pilihan Titik Keluhan / Cedera?
                     </span>
                     <span className="text-[11px] text-stone-600 block">
@@ -3401,7 +3596,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setServiceHasInjurySpotsInput(!serviceHasInjurySpotsInput)}
                     className={`tactile-btn px-3 py-2 rounded-xl font-black text-xs border flex-shrink-0 ${
                       serviceHasInjurySpotsInput
-                        ? 'bg-[#0B261C] text-[#D4AF37] border-[#0B261C]'
+                        ? 'bg-[#15803d] text-emerald-200 border-[#15803d]'
                         : 'bg-white text-stone-700 border-stone-300'
                     }`}
                   >
@@ -3412,7 +3607,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Status Ketersediaan Layanan */}
               <div>
-                <span className="block font-black text-[#0B261C] mb-1.5">
+                <span className="block font-black text-stone-900 mb-1.5">
                   Status Layanan di Halaman Pelanggan:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -3460,7 +3655,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
+                  className="tactile-btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
                 >
                   <i className="fa-solid fa-floppy-disk"></i>
                   <span>
@@ -3483,12 +3678,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           aria-modal="true"
           aria-label={editingRewardId ? 'Edit Reward Poin' : 'Tambah Reward Poin Baru'}
         >
-          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-[#D4AF37] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+          <div className="bg-white w-full max-w-md rounded-3xl border-2 border-emerald-300 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             {/* Header Modal */}
-            <div className="bg-[#0B261C] text-white px-4 py-3.5 border-b border-[#D4AF37]/50 flex items-center justify-between gap-2">
+            <div className="bg-[#15803d] text-white px-4 py-3.5 border-b border-emerald-300 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <i className="fa-solid fa-gift text-[#D4AF37] text-base"></i>
-                <h3 className="text-sm sm:text-base font-black text-[#D4AF37]">
+                <i className="fa-solid fa-gift text-emerald-200 text-base"></i>
+                <h3 className="text-sm sm:text-base font-black text-emerald-200">
                   {editingRewardId ? 'Edit Reward Penukaran Poin' : 'Tambah Reward Poin Baru'}
                 </h3>
               </div>
@@ -3507,7 +3702,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className="p-4 space-y-3.5 overflow-y-auto text-xs sm:text-sm"
             >
               <div>
-                <label className="block font-black text-[#0B261C] mb-1">
+                <label className="block font-black text-stone-900 mb-1">
                   Nama Reward / Hadiah <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -3518,13 +3713,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setRewardFormError('');
                   }}
                   placeholder="Contoh: Gratis Bekam / Diskon 20k / Gratis Totok Wajah"
-                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-bold text-stone-900 focus:outline-none"
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-bold text-stone-900 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Jumlah Poin Dibutuhkan <span className="text-red-600">*</span>
                   </label>
                   <input
@@ -3537,12 +3732,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setRewardFormError('');
                     }}
                     placeholder="Contoh: 50"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-black text-[#0B261C] focus:outline-none"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-black text-stone-900 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-black text-[#0B261C] mb-1">
+                  <label className="block font-black text-stone-900 mb-1">
                     Keterangan Stok / Kuota
                   </label>
                   <input
@@ -3550,13 +3745,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={rewardStockInput}
                     onChange={(e) => setRewardStockInput(e.target.value)}
                     placeholder="Contoh: Tersedia / Stok 10"
-                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl px-3.5 py-2.5 font-bold text-stone-800 focus:outline-none"
+                    className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl px-3.5 py-2.5 font-bold text-stone-800 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-black text-[#0B261C] mb-1">
+                <label className="block font-black text-stone-900 mb-1">
                   Catatan / Deskripsi Bebas (Syarat &amp; Ketentuan)
                 </label>
                 <textarea
@@ -3564,12 +3759,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={rewardDescInput}
                   onChange={(e) => setRewardDescInput(e.target.value)}
                   placeholder="Contoh: Diskon 20k untuk semua treatment, Gratis Bekam 45 menit, atau Syarat & Ketentuan bebas diisi admin..."
-                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#0B261C] rounded-xl p-3 font-medium text-stone-800 focus:outline-none leading-relaxed"
+                  className="w-full bg-stone-50 border border-stone-300 focus:border-[#15803d] rounded-xl p-3 font-medium text-stone-800 focus:outline-none leading-relaxed"
                 />
               </div>
 
               <div>
-                <span className="block font-black text-[#0B261C] mb-1.5">
+                <span className="block font-black text-stone-900 mb-1.5">
                   Status Ketersediaan di Katalog Pelanggan:
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -3617,7 +3812,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="tactile-btn gold-shimmer-card flex-1 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C59B27] text-[#0B261C] font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
+                  className="tactile-btn flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-4 rounded-2xl text-xs sm:text-sm border border-amber-300 shadow-md flex items-center justify-center gap-2"
                 >
                   <i className="fa-solid fa-floppy-disk"></i>
                   <span>{editingRewardId ? 'Simpan Perubahan' : 'Simpan Reward Baru'}</span>
@@ -3628,17 +3823,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* BOTTOM NAVIGATION KHUSUS ADMIN (6 MENU ADMIN - RAPI & TIDAK TABRAKAN) */}
+      {/* BOTTOM NAVIGATION KHUSUS ADMIN (5 MENU ADMIN - RAPI & TIDAK TABRAKAN) */}
       <nav
         aria-label="Navigasi Admin"
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 max-w-md w-full bg-stone-900 text-stone-400 border-t-2 border-[#D4AF37]/50 grid grid-cols-6 gap-0.5 py-1.5 px-1 text-[9.5px] font-bold z-40 shadow-2xl"
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 max-w-md w-full bg-white text-[#6B7872] border-t border-[#E2E8E4] grid grid-cols-5 gap-0.5 py-1.5 px-1 text-[9.5px] font-semibold z-40 shadow-[0_-4px_20px_rgba(18,55,36,0.06)]"
       >
         <button
           type="button"
           onClick={() => setAdminSubTab('orders')}
           className={`tactile-btn flex flex-col items-center justify-center gap-0.5 relative py-1.5 px-0.5 rounded-xl min-w-0 transition ${
             adminSubTab === 'orders'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
+              ? 'text-emerald-200 bg-emerald-600/15 font-black'
               : 'text-stone-400 hover:text-stone-200'
           }`}
         >
@@ -3655,7 +3850,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => setAdminSubTab('services')}
           className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl min-w-0 transition ${
             adminSubTab === 'services'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
+              ? 'text-emerald-200 bg-emerald-600/15 font-black'
               : 'text-stone-400 hover:text-stone-200'
           }`}
         >
@@ -3666,27 +3861,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </button>
         <button
           type="button"
-          onClick={handleOpenNotifTab}
-          className={`tactile-btn flex flex-col items-center justify-center gap-0.5 relative py-1.5 px-0.5 rounded-xl min-w-0 transition ${
-            adminSubTab === 'notifications'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
-              : 'text-stone-400 hover:text-stone-200'
-          }`}
-        >
-          <i className="fa-solid fa-bullhorn text-sm"></i>
-          <span className="leading-none truncate max-w-full">Notif</span>
-          {unreadAdminNotifs > 0 && (
-            <span className="absolute top-0.5 right-1 bg-red-500 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center animate-pulse">
-              {unreadAdminNotifs}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
           onClick={() => setAdminSubTab('rewards')}
           className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl min-w-0 transition ${
             adminSubTab === 'rewards'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
+              ? 'text-emerald-200 bg-emerald-600/15 font-black'
               : 'text-stone-400 hover:text-stone-200'
           }`}
         >
@@ -3700,7 +3878,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => setAdminSubTab('schedule')}
           className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl min-w-0 transition ${
             adminSubTab === 'schedule'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
+              ? 'text-emerald-200 bg-emerald-600/15 font-black'
               : 'text-stone-400 hover:text-stone-200'
           }`}
         >
@@ -3712,7 +3890,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => setAdminSubTab('account')}
           className={`tactile-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl min-w-0 transition ${
             adminSubTab === 'account'
-              ? 'text-[#D4AF37] bg-[#D4AF37]/15 font-black'
+              ? 'text-emerald-200 bg-emerald-600/15 font-black'
               : 'text-stone-400 hover:text-stone-200'
           }`}
         >

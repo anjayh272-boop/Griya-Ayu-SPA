@@ -14,6 +14,8 @@ import {
   RefundRequestInfo,
   PointReward,
   ServiceItem,
+  ServiceLocationAvailability,
+  HomePromoBanner,
 } from './types/index.ts';
 import {
   INITIAL_USERS,
@@ -67,7 +69,6 @@ import { ReceiptModal } from './components/ReceiptModal.tsx';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { CustomerDashboard } from './components/CustomerDashboard.tsx';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
-import { PWAInstallBanner } from './components/PWAInstallBanner.tsx';
 
 export default function App() {
   // Language State ('id' | 'en')
@@ -140,6 +141,30 @@ export default function App() {
   const [closedSpecificDates, setClosedSpecificDates] = useState<string[]>(() =>
     safeLoadJson<string[]>(STORAGE_KEYS.CLOSED_DATES, [])
   );
+
+  const DEFAULT_SERVICE_AVAILABILITY: ServiceLocationAvailability = {
+    studioEnabled: true,
+    homeServiceEnabled: true,
+    studioWeekdays: [1, 2, 3, 4, 5, 6],
+    homeServiceWeekdays: [0, 1, 2, 3, 4, 5, 6],
+  };
+  const [serviceAvailability, setServiceAvailability] = useState<ServiceLocationAvailability>(() =>
+    safeLoadJson<ServiceLocationAvailability>(
+      'griya_service_availability',
+      DEFAULT_SERVICE_AVAILABILITY
+    )
+  );
+
+  const DEFAULT_HOME_PROMO_BANNER: HomePromoBanner = {
+    badge: 'Promo Poin Member',
+    title: 'Gratis Terapi Mulai 30 Poin',
+    description:
+      'Kumpulkan poin tiap booking, tukar wedang rempah hingga sesi terapi gratis.',
+  };
+  const [homePromoBanner, setHomePromoBanner] = useState<HomePromoBanner>(() =>
+    safeLoadJson<HomePromoBanner>('griya_home_promo_banner', DEFAULT_HOME_PROMO_BANNER)
+  );
+  const [googleWaInput, setGoogleWaInput] = useState('');
 
   const [adminProfile, setAdminProfile] = useState<User | null>(() => {
     const loaded = safeLoadJson<User | null>(STORAGE_KEYS.ADMIN_PROFILE, null);
@@ -499,6 +524,14 @@ export default function App() {
           setPackageServices(settings.packageServices);
           safeSaveJson(STORAGE_KEYS.PACKAGE_SERVICES, settings.packageServices);
         }
+        if (settings.serviceAvailability) {
+          setServiceAvailability(settings.serviceAvailability);
+          safeSaveJson('griya_service_availability', settings.serviceAvailability);
+        }
+        if (settings.homePromoBanner) {
+          setHomePromoBanner(settings.homePromoBanner);
+          safeSaveJson('griya_home_promo_banner', settings.homePromoBanner);
+        }
         if (settings.adminProfile) {
           const normalizedAdmin: User =
             settings.adminProfile.phone === '085183110392'
@@ -706,9 +739,32 @@ export default function App() {
     if (!adminStatus) {
       const latestStored = loadCustomersPersistently(customers);
       const found = latestStored.find(
-        (u) => normalizePhoneDigits(u.phone) === normalizePhoneDigits(user.phone)
+        (u) =>
+          (user.googleUid && u.googleUid === user.googleUid) ||
+          (user.email && u.email && u.email.toLowerCase() === user.email.toLowerCase()) ||
+          normalizePhoneDigits(u.phone) === normalizePhoneDigits(user.phone) ||
+          u.phone === user.phone
       );
-      const resolvedUser = found || user;
+      const resolvedUser = found ? { ...found, ...user, points: found.points } : user;
+      setCustomers((prev) => {
+        const exists = prev.some(
+          (u) =>
+            (resolvedUser.googleUid && u.googleUid === resolvedUser.googleUid) ||
+            (resolvedUser.email && u.email && u.email.toLowerCase() === resolvedUser.email.toLowerCase()) ||
+            u.phone === resolvedUser.phone
+        );
+        const next = exists
+          ? prev.map((u) =>
+              (resolvedUser.googleUid && u.googleUid === resolvedUser.googleUid) ||
+              (resolvedUser.email && u.email && u.email.toLowerCase() === resolvedUser.email.toLowerCase()) ||
+              u.phone === resolvedUser.phone
+                ? resolvedUser
+                : u
+            )
+          : [...prev, resolvedUser];
+        saveCustomersPersistently(next);
+        return next;
+      });
       setCurrentUser(resolvedUser);
       setIsAdmin(false);
       setActiveScreen('app');
@@ -1812,6 +1868,56 @@ export default function App() {
     });
   };
 
+  const handleUpdateServiceAvailability = (next: ServiceLocationAvailability) => {
+    setServiceAvailability(next);
+    safeSaveJson('griya_service_availability', next);
+    void syncSpaSettingsToCloud({ serviceAvailability: next });
+  };
+
+  const handleUpdateHomePromoBanner = (next: HomePromoBanner) => {
+    setHomePromoBanner(next);
+    safeSaveJson('griya_home_promo_banner', next);
+    void syncSpaSettingsToCloud({ homePromoBanner: next });
+  };
+
+  const handleSaveGoogleWhatsapp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const cleanPhone = normalizePhoneDigits(googleWaInput);
+    if (!cleanPhone || cleanPhone.length < 9) {
+      showToast(
+        'Nomor WhatsApp Belum Valid',
+        'Masukkan nomor WhatsApp aktif (minimal 9 digit, contoh: 081234567890) agar bot dapat mengirim konfirmasi booking.'
+      );
+      return;
+    }
+
+    const oldPhone = currentUser.phone;
+    const updatedUser: User = {
+      ...currentUser,
+      phone: cleanPhone,
+    };
+
+    setCurrentUser(updatedUser);
+    saveActiveSession(updatedUser, false, true);
+    setCustomers((prev) => {
+      const filtered = prev.filter(
+        (u) =>
+          u.phone !== oldPhone &&
+          normalizePhoneDigits(u.phone) !== cleanPhone
+      );
+      const next = [...filtered, updatedUser];
+      saveCustomersPersistently(next);
+      return next;
+    });
+    await syncCustomerToCloud(updatedUser);
+    setGoogleWaInput('');
+    showToast(
+      'Nomor WhatsApp Tersimpan',
+      `Nomor ${cleanPhone} berhasil dihubungkan ke akun member Anda. Bot WhatsApp kini siap mengirim rincian booking otomatis.`
+    );
+  };
+
   const handleToggleMasterSlot = (slotTime: string) => {
     setMasterTimeSlots((prev) => {
       const next = prev.map((s) => (s.time === slotTime ? { ...s, active: !s.active } : s));
@@ -1948,56 +2054,14 @@ export default function App() {
   )}`;
 
   return (
-    <div className="min-h-screen bg-[#050e0a] text-stone-800 flex justify-center selection:bg-[#D4AF37] selection:text-[#0B261C]">
+    <div className="min-h-screen bg-[#E9EEEC] text-[#18221C] flex justify-center selection:bg-[#15803d] selection:text-white">
       {/* CONTAINER MOBILE UTAMA (max-w-md mx-auto) */}
-      <div className="w-full max-w-md min-h-screen bg-[#F9F6F0] shadow-2xl relative flex flex-col border-x border-stone-800/80 overflow-x-clip">
+      <div className="w-full max-w-md min-h-screen bg-[#F4F7F5] shadow-[0_8px_30px_rgba(18,55,36,0.08)] relative flex flex-col border-x border-[#DCE4DF] overflow-x-clip">
         {/* Layer Perayaan Confetti & Floating +Poin */}
         <CelebrationLayer
           pointsText={celebration.pointsText}
           confettiActive={celebration.confettiActive}
         />
-
-        {/* BANNER INSTALASI PWA KE LAYAR UTAMA HP */}
-        <PWAInstallBanner />
-
-        {/* DIALOG / BANNER HALUS IZIN NOTIFIKASI SISTEM HP (RINGKAS) */}
-        {notifPermission !== 'granted' && showNotifPrompt && (
-          <div className="mx-3 mt-1.5 mb-0.5 rounded-xl bg-gradient-to-r from-[#0B261C] via-[#113829] to-[#0B261C] border border-[#D4AF37]/50 px-2.5 py-2 shadow-sm text-white relative overflow-hidden">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="w-7 h-7 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center shrink-0 text-[#D4AF37]">
-                  <i className="fa-solid fa-bell text-xs animate-bounce"></i>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-black text-[#D4AF37] truncate leading-tight">
-                    Notifikasi Booking HP
-                  </p>
-                  <p className="text-[10px] text-stone-200 truncate leading-tight">
-                    Aktifkan pemberitahuan booking baru di layar HP
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleRequestNotificationPermission}
-                  className="tactile-btn py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-[#D4AF37] to-[#b89323] text-[#0B261C] font-black text-[11px] shadow-xs whitespace-nowrap"
-                >
-                  Aktifkan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowNotifPrompt(false)}
-                  aria-label="Tutup dialog notifikasi"
-                  className="text-stone-300 hover:text-white text-xs px-1.5 py-1 rounded-lg"
-                >
-                  <i className="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* =============================================================== */}
         {/* TAMPILAN AWAL: LOGIN & DAFTAR AKUN                              */}
@@ -2026,6 +2090,8 @@ export default function App() {
             packageServices={packageServices}
             closedWeekdays={closedWeekdays}
             closedSpecificDates={closedSpecificDates}
+            serviceAvailability={serviceAvailability}
+            homePromoBanner={homePromoBanner}
             language={language}
             onChangeLanguage={setLanguage}
             onUpdateUser={handleUpdateUser}
@@ -2056,6 +2122,10 @@ export default function App() {
             packageServices={packageServices}
             closedWeekdays={closedWeekdays}
             closedSpecificDates={closedSpecificDates}
+            serviceAvailability={serviceAvailability}
+            onUpdateServiceAvailability={handleUpdateServiceAvailability}
+            homePromoBanner={homePromoBanner}
+            onUpdateHomePromoBanner={handleUpdateHomePromoBanner}
             language={language}
             onChangeLanguage={setLanguage}
             onUpdateUser={handleUpdateUser}
@@ -2157,7 +2227,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Chat Langsung ke WhatsApp Admin"
-              className="tactile-btn pointer-events-auto w-12 h-12 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-full shadow-lg border-2 border-[#D4AF37] flex items-center justify-center ring-2 ring-white/80"
+              className="tactile-btn pointer-events-auto w-12 h-12 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-full shadow-lg border border-[#bbf7d0] flex items-center justify-center ring-2 ring-white/80"
             >
               <i className="fa-brands fa-whatsapp text-2xl"></i>
             </a>
@@ -2185,6 +2255,45 @@ export default function App() {
           onFailFromReceipt={handlePaymentFailed}
           onCopyText={handleCopyText}
         />
+
+        {/* MODAL WAJIB LENGKAPI NOMOR WHATSAPP UNTUK MEMBER GOOGLE */}
+        {activeScreen === 'app' && !isAdmin && currentUser && currentUser.phone.startsWith('google-') && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSaveGoogleWhatsapp}
+              className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-[#E2E8E4] space-y-4 animate-modal-pop"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#f0fdf4] text-stone-900 flex items-center justify-center mx-auto text-xl">
+                <i className="fa-brands fa-whatsapp text-2xl"></i>
+              </div>
+              <div className="text-center space-y-1">
+                <h3 className="text-lg font-bold text-stone-900">
+                  Lengkapi Nomor WhatsApp
+                </h3>
+                <p className="text-xs text-[#647068] leading-relaxed">
+                  Halo <b>{currentUser.name}</b>, masukkan nomor WhatsApp aktif Anda agar bot kami dapat mengirim konfirmasi &amp; rincian booking otomatis.
+                </p>
+              </div>
+              <div>
+                <input
+                  type="tel"
+                  required
+                  value={googleWaInput}
+                  onChange={(e) => setGoogleWaInput(e.target.value)}
+                  placeholder="Contoh: 081234567890"
+                  aria-label="Nomor WhatsApp Aktif"
+                  className="w-full px-4 py-3 bg-[#F4F7F5] border border-[#DCE4DF] rounded-2xl text-sm font-semibold text-[#18221C] placeholder:text-[#9CA39E] focus:outline-none focus:border-[#15803d] focus:bg-white transition"
+                />
+              </div>
+              <button
+                type="submit"
+                className="tactile-btn w-full bg-[#15803d] hover:bg-[#166534] text-white font-semibold py-3.5 rounded-full text-sm shadow-md cursor-pointer"
+              >
+                Simpan &amp; Lanjutkan
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* MODAL TOAST NOTIFIKASI */}
         <ToastModal
