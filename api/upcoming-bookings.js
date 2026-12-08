@@ -51,11 +51,41 @@ function decodeFirestoreFields(fields) {
 }
 
 function getTodayWibIso(nowMs = Date.now()) {
-  const wib = new Date(nowMs + WIB_OFFSET_MS);
-  const year = wib.getUTCFullYear();
-  const month = String(wib.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(wib.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(nowMs));
+}
+
+function formatWibDateIso(rawDate, fallbackIso) {
+  const str = String(rawDate || '').trim();
+  const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  const parsed = new Date(str);
+  if (str && !Number.isNaN(parsed.getTime())) {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(parsed);
+  }
+  return fallbackIso;
+}
+
+function formatTime24Hm(rawTime) {
+  const str = String(rawTime || '').trim();
+  const match = str.match(/(\d{1,2})[:.](\d{2})/);
+  if (match) {
+    const hh = String(Math.min(23, Math.max(0, Number(match[1])))).padStart(2, '0');
+    const mm = String(Math.min(59, Math.max(0, Number(match[2])))).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+  return str;
 }
 
 function isUpcomingActiveBooking(booking) {
@@ -133,8 +163,8 @@ export async function getUpcomingBookingsPayload(nowMs = Date.now()) {
       customerName: b.customer || 'Pelanggan',
       phone: b.wa || '',
       serviceName: b.items || 'Treatment Griya Ayu',
-      date: b.date,
-      time: b.time || '',
+      date: formatWibDateIso(b.date, todayIso),
+      time: formatTime24Hm(b.time),
       location: inferBookingLocation(b.items),
       status: b.status || 'Paid',
     }))

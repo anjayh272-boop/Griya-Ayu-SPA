@@ -119,6 +119,61 @@ async function notifyNewBookingGateway(order: BookingOrder): Promise<void> {
   }
 }
 
+const WA_CANCEL_DISPATCHED_KEY = 'griya_wa_cancel_dispatched_ids';
+
+function hasDispatchedCancelBooking(orderId: number): boolean {
+  try {
+    const raw = localStorage.getItem(WA_CANCEL_DISPATCHED_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw);
+    return Array.isArray(list) && list.includes(orderId);
+  } catch {
+    return false;
+  }
+}
+
+function markCancelBookingDispatched(orderId: number): void {
+  try {
+    const raw = localStorage.getItem(WA_CANCEL_DISPATCHED_KEY);
+    const list: number[] = raw ? JSON.parse(raw) : [];
+    const next = Array.isArray(list) ? Array.from(new Set([...list, orderId])).slice(-200) : [orderId];
+    localStorage.setItem(WA_CANCEL_DISPATCHED_KEY, JSON.stringify(next));
+  } catch {
+    // Abaikan jika localStorage penuh
+  }
+}
+
+export async function notifyCancelBookingGateway(
+  order: BookingOrder,
+  reasonOverride?: string
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (!order || !order.id) return;
+  if (hasDispatchedCancelBooking(order.id)) return;
+
+  markCancelBookingDispatched(order.id);
+
+  try {
+    await fetch('/api/cancel-booking', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: order.id,
+        customerName: order.customer,
+        phone: order.wa,
+        serviceName: order.items,
+        date: order.date,
+        time: order.time,
+        paymentMethod: order.paymentChannel || order.payMethod,
+        totalPrice: order.total,
+        reason: reasonOverride ?? order.refundRequest?.reason ?? '',
+      }),
+    });
+  } catch {
+    // Non-fatal: pengiriman notifikasi pembatalan WA berjalan di latar belakang
+  }
+}
+
 function stripUndefined<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }

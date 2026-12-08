@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import scheduleStatusHandler from './api/schedule-status.js';
 import newBookingHandler from './api/new-booking.js';
+import cancelBookingHandler from './api/cancel-booking.js';
 import upcomingBookingsHandler from './api/upcoming-bookings.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,6 +106,10 @@ async function startServer() {
   // Proxy otomatis kirim struk digital & alert admin ke Bot WA Gateway
   app.post('/api/new-booking', newBookingHandler);
   app.options('/api/new-booking', newBookingHandler);
+
+  // Proxy otomatis kirim konfirmasi pembatalan / pengajuan refund ke Bot WA Gateway
+  app.post('/api/cancel-booking', cancelBookingHandler);
+  app.options('/api/cancel-booking', cancelBookingHandler);
 
   // Endpoint publik daftar booking aktif hari ini untuk pengingat H-1 jam
   app.get('/api/upcoming-bookings', upcomingBookingsHandler);

@@ -61,6 +61,7 @@ import {
   syncNotificationToCloud,
   deleteNotificationFromCloud,
   syncSpaSettingsToCloud,
+  notifyCancelBookingGateway,
 } from './utils/cloudSync.ts';
 import { CelebrationLayer } from './components/CelebrationLayer.tsx';
 import { ToastModal } from './components/ToastModal.tsx';
@@ -1493,6 +1494,7 @@ export default function App() {
       updateBookingsAndPersist((prev) =>
         prev.map((b) => (b.id === orderId ? cancelledCashOrder : b))
       );
+      void notifyCancelBookingGateway(cancelledCashOrder, refundInfo.reason);
 
       const adminNotif: AppNotification = {
         id: Date.now() + 1,
@@ -1539,6 +1541,7 @@ export default function App() {
     };
 
     updateBookingsAndPersist((prev) => prev.map((b) => (b.id === orderId ? updatedOrder : b)));
+    void notifyCancelBookingGateway(updatedOrder, refundInfo.reason);
 
     const waToAdminUrl = buildCustomerToAdminRefundWaMessage(updatedOrder);
 
