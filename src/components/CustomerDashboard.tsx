@@ -357,6 +357,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
     return days;
   }, [closedWeekdays, closedSpecificDates, todayIso]);
 
+  const selectedDateDayIdx = new Date(selectedDateIso + 'T00:00:00').getDay();
+  const isSelectedDateHoliday = isDateHoliday(
+    selectedDateIso,
+    selectedDateDayIdx,
+    closedWeekdays,
+    closedSpecificDates
+  );
+
   // Sinkronkan lokasi terapi (Studio vs Home Service) dengan jadwal yang diizinkan Admin
   useEffect(() => {
     if (!serviceAvailability) return;
@@ -375,23 +383,29 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
   // Otomatis koreksi jika tanggal terpilih sudah lewat atau hari libur, serta reset jam jika sudah terlewat
   useEffect(() => {
-    if (isDatePast(selectedDateIso, nowMs)) {
+    if (isDatePast(selectedDateIso, nowMs) || isSelectedDateHoliday) {
       const firstOpen = calendarDays.find((d) => !d.isPast && !d.isHoliday);
-      if (firstOpen) {
+      if (firstOpen && firstOpen.iso !== selectedDateIso) {
         setSelectedDateIso(firstOpen.iso);
         setSelectedDatePretty(firstOpen.pretty);
-      } else {
-        setSelectedDateIso(todayIso);
-        setSelectedDatePretty(formatDatePretty(new Date(nowMs)));
       }
-      setSelectedTimeSlot(null);
+      if (selectedTimeSlot !== null) {
+        setSelectedTimeSlot(null);
+      }
       return;
     }
 
     if (selectedTimeSlot && isTimeSlotPast(selectedDateIso, selectedTimeSlot, nowMs)) {
       setSelectedTimeSlot(null);
     }
-  }, [nowMs, todayIso, selectedDateIso, selectedTimeSlot, calendarDays]);
+  }, [
+    nowMs,
+    todayIso,
+    selectedDateIso,
+    selectedTimeSlot,
+    calendarDays,
+    isSelectedDateHoliday,
+  ]);
 
   // Daftar reward poin yang dikelola Admin (hanya menampilkan yang aktif/tersedia di halaman pelanggan)
   const allManagedRewards = pointRewards && pointRewards.length > 0 ? pointRewards : POINT_REWARDS;
@@ -553,6 +567,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
       onShowToast(
         'Tanggal Sudah Terlewat',
         'Tanggal yang dipilih sudah terlewat. Silakan pilih tanggal hari ini atau tanggal berikutnya.'
+      );
+      return;
+    }
+    if (isSelectedDateHoliday) {
+      setSelectedTimeSlot(null);
+      onShowToast(
+        isEn ? 'Closed on Selected Date' : 'Jadwal Sedang Libur',
+        `Mohon maaf, pada hari ${selectedDatePretty} Griya Ayu sedang LIBUR operasional. Silakan pilih tanggal lain yang masih buka.`
       );
       return;
     }
@@ -1835,8 +1857,14 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   <h2 className="text-base font-black text-stone-900">
                     {isEn ? 'Select Date' : 'Pilih Tanggal'}
                   </h2>
-                  <span className="text-xs font-black text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-xl">
-                    {selectedDatePretty}
+                  <span
+                    className={`text-xs font-black px-2.5 py-1 rounded-xl border ${
+                      isSelectedDateHoliday
+                        ? 'text-red-800 bg-red-100 border-red-300'
+                        : 'text-amber-950 bg-amber-100 border-amber-300'
+                    }`}
+                  >
+                    {isSelectedDateHoliday ? `Libur • ${selectedDatePretty}` : selectedDatePretty}
                   </span>
                 </div>
 
@@ -1942,6 +1970,19 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                   </span>
                 </div>
 
+                {isSelectedDateHoliday ? (
+                  <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-center space-y-1.5">
+                    <div className="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+                      <i className="fa-solid fa-calendar-xmark text-base"></i>
+                    </div>
+                    <p className="text-sm font-bold text-red-900">
+                      Jadwal Sedang Libur / Tutup
+                    </p>
+                    <p className="text-xs text-red-700 leading-relaxed">
+                      Pada hari <b>{selectedDatePretty}</b>, Griya Ayu sedang libur operasional sehingga jam sesi tidak dapat dipilih. Silakan pilih tanggal lain yang masih buka.
+                    </p>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-3 gap-2.5">
                   {masterTimeSlots.map((slot) => {
                     const status = isSlotAvailable(
@@ -2040,19 +2081,20 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
                     );
                   })}
                 </div>
+                )}
 
                 {/* Tombol Navigasi Bawah Langkah 2 (Sticky Saat Jam Sesi Dipilih) */}
                 <div
                   className={
-                    selectedTimeSlot
+                    selectedTimeSlot && !isSelectedDateHoliday
                       ? 'sticky bottom-[62px] z-30 pt-2'
                       : 'pt-3 border-t border-stone-200'
                   }
                 >
                   <div
                     className={`flex gap-2.5 ${
-                      selectedTimeSlot
-                        ? 'bg-[#15803d]/95 backdrop-blur-md p-2.5 rounded-2xl border-2 border-emerald-300 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
+                      selectedTimeSlot && !isSelectedDateHoliday
+                        ? 'bg-[#123724]/95 backdrop-blur-md p-2.5 rounded-2xl border border-[#BAD4C2] shadow-[0_12px_32px_rgba(0,0,0,0.35)]'
                         : ''
                     }`}
                   >
@@ -2067,15 +2109,22 @@ export const CustomerDashboard: React.FC<CustomerDashboardProps> = ({
 
                     <button
                       type="button"
+                      disabled={isSelectedDateHoliday || !selectedTimeSlot}
                       onClick={handleGoToStep3}
-                      className="tactile-btn flex-1 min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 px-4 rounded-xl shadow-md border border-amber-200 text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2"
+                      className={`tactile-btn flex-1 min-h-[46px] font-black py-2.5 px-4 rounded-xl text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition ${
+                        isSelectedDateHoliday || !selectedTimeSlot
+                          ? 'bg-stone-200 text-stone-500 border border-stone-300 cursor-not-allowed'
+                          : 'bg-[#123724] hover:bg-[#0D291A] text-white shadow-md border border-[#276745]'
+                      }`}
                     >
                       <span>
-                        {selectedTimeSlot
+                        {isSelectedDateHoliday
+                          ? 'Jadwal Libur'
+                          : selectedTimeSlot
                           ? `Lanjut Pembayaran (${selectedTimeSlot})`
-                          : 'Lanjut ke Pembayaran'}
+                          : 'Pilih Jam Sesi'}
                       </span>
-                      <i className="fa-solid fa-arrow-right"></i>
+                      {!isSelectedDateHoliday && <i className="fa-solid fa-arrow-right"></i>}
                     </button>
                   </div>
                 </div>
